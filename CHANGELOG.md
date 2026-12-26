@@ -43,5 +43,7 @@ Known problems:
 
 - TK5's web and FTP servers don't run: they need Hercules's TCP/IP instruction
 - Compressed disk images (CCKD) and bzip2 compressed tapes aren't read
-- In one of five system generations on the PC, MVS once didn't find a program that
+- In one of seven system generations on the PC, MVS once didn't find a program that
   was there (abend S806). The cause isn't known
+- Now and then two printed lines come out on one: twice in the 27,000 lines compared
+  with Hercules's

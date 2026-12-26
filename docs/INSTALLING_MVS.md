@@ -24,8 +24,8 @@ with an installation of the same files on Hercules:
   generation, end with the same completion codes
 - the new system starts, runs a job, prints and shuts down
 
-The system generation of that comparison started from distribution libraries built
-with Hercules. **It hasn't been done on a Pi yet**, where only running a finished
+The system generation was done from distribution libraries built with Hercules, and
+twice more with nothing but disks made in BMMainframe. **It hasn't been done on a Pi yet**, where only running a finished
 system was. The whole installation takes some 60 thousand million instructions: at a
 guess one and a half to two hours of work for a Pi 5, and several for a Pi 4, besides
 yours.
@@ -310,7 +310,7 @@ weren't part of the test above. The disks for them, a 3380 and a 3390, are made 
 - **`IEC509A F 170`**: the tape needs the write ring. Mount it again with *Write Ring* on.
 - **`ABEND S2F3`**: the system was switched off while this job ran. Submit it again.
 - **`ABEND S806` for a program that is there**, such as IEHPROGM: this was seen once in
-  the tests, in the first step of `sysgen04`. It didn't happen again in four more runs
+  the tests, in the first step of `sysgen04`. It didn't happen again in six more runs
   of that job, or in thousands of steps made to provoke it, and the cause isn't known.
   The disks were in order: go back to the last copy if you have one, or submit the job
   again.
