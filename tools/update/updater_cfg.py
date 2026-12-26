@@ -21,12 +21,12 @@
 # From BMC64's tools/update/updater_cfg.py, unchanged apart from the BMA800XL
 # name.
 #
-# Modified for BMAdam.
+# Modified for BMMainframe.
 #
 
 """Answers the build's questions from updater.cfg.
 
-  updater_cfg.py kernel     yes or no: build the updater into BMAdam
+  updater_cfg.py kernel     yes or no: build the updater into BMMainframe
   updater_cfg.py webui      yes or no: include the Web UI's Update page
   updater_cfg.py repo       the GitHub repository (owner/name), or nothing
   updater_cfg.py webui-js   write src/webui/assets/update/settings.js

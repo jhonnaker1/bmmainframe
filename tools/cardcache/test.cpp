@@ -4,7 +4,7 @@
  * to be what is on the disk, through every mix of reads and writes, sticks
  * changed for others and writes that fail.
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 

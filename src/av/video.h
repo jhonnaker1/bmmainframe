@@ -17,14 +17,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The Pi 4 and Pi 5 display: Circle's framebuffer driver (CBcmFrameBuffer), which
 // asks the VideoCore firmware for a framebuffer through the mailbox
-// property interface. The firmware puts it on the screen; BMAdam scales
-// the ADAM's picture into it.
+// property interface. The firmware puts it on the screen; BMMainframe scales
+// the terminal's picture into it.
 //
-// The picture comes from adamcore as RGB565 (BMA800XL's, from atari800, is
+// The picture is drawn (src/port/screen.c) in RGB565 (BMA800XL's, from atari800, is
 // 8-bit indexed with a palette; this is its code, changed for that). Sharp
 // pixels (the default) use a 16-bit framebuffer the size of the display. Smooth scaling and the CRT shader (src/av/scaler.h) need
 // a 32-bit one; it is at most 1080 lines high (720 with curvature and
@@ -59,8 +59,8 @@
 //    them while it waits for a frame.
 //
 
-#ifndef BMADAM_AV_VIDEO_H_
-#define BMADAM_AV_VIDEO_H_
+#ifndef BMMAINFRAME_AV_VIDEO_H_
+#define BMMAINFRAME_AV_VIDEO_H_
 
 #include "frameshare.h"
 #include "scaler.h"
@@ -80,9 +80,9 @@ public:
   ~Pi4Video(void);
 
   // Which driver puts the picture on the screen (the video_driver option):
-  // the firmware's framebuffer, or BMAdam's own display lists on the HVS
+  // the firmware's framebuffer, or BMMainframe's own display lists on the HVS
   // (src/kms/pi4/ or, on the Pi 5, src/kms/pi5/; docs/PI4.md), on the
-  // firmware's video mode or (Kms) with BMAdam setting the mode too.
+  // firmware's video mode or (Kms) with BMMainframe setting the mode too.
   enum class Driver { Firmware, Hvs, Kms };
 
   // Core 0, at start up: takes a double buffered framebuffer and, if asked

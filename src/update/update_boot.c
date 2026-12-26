@@ -20,9 +20,9 @@
 // From BMC64's src/update/update_boot.c, unchanged apart from the BMA800XL
 // name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
-// The two entry points the rest of BMAdam calls (update.h).
+// The two entry points the rest of BMMainframe calls (update.h).
 //
 
 #include "update.h"

@@ -20,10 +20,10 @@
 // From BMC64's tools/update/test/update_cli.c, unchanged apart from the
 // BMA800XL name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Drives the updater's planner and apply code on a PC folder, for
-// run_tests.py. The folder is the "card"; its /bmadam-update.zip is used.
+// run_tests.py. The folder is the "card"; its /bmmainframe-update.zip is used.
 //
 //   update_cli plan    <running> <board-kernel>
 //   update_cli apply   <running> <board-kernel> [keep|replace <path>]...

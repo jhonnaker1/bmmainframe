@@ -21,7 +21,7 @@
 // BASIC programs and profiles; the USB sticks, listed under Files in the
 // sidebar.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Files view: browse the SD card, upload, download, rename, delete, create
 // folders, autostart, and open the config-file editor. Each row has one
@@ -44,8 +44,9 @@ let fbPath = "/";
 let fbNames = new Set(); // file names in the current folder (for overwrite checks)
 
 const FILE_ICONS = {
-  dsk: "▣", do: "▣", po: "▣", nib: "▣", woz: "▣", "2mg": "▣", "2img": "▣",
-  hdv: "▣", ddp: "▣", col: "▪", rom: "▪", bin: "▪", shk: "▤", sdk: "▤", txt: "≣", zip: "▤",
+  "3350": "▣", "3330": "▣", "3340": "▣", "2314": "▣", "2311": "▣", dsk: "▣", ckd: "▣",
+  het: "◎", aws: "◎",
+  cnf: "⚙", jcl: "▤", job: "▤", txt: "≣", zip: "▤",
 };
 
 const extOf = (name) => (name.split(".").pop() || "").toLowerCase();
@@ -55,13 +56,11 @@ function isRunnable(name) {
   return canRun(extOf(name));
 }
 
-// The slots a file can go in while the ADAM runs. (Cartridges are started.)
-const slotsFor = (name) =>
-  ({ dsk: ["1", "2", "3", "4"], ddp: ["5"] })[extOf(name)] || [];
-
-// Files are started: put in the slot or drive that starts them, and the
-// machine reset (emu_autostart_interrupt in src/port/platform.c).
-const runVerb = (name) => "Start";
+// A job goes in the card reader, a tape on an empty drive, a configuration (.cnf) is the system the
+// mainframe is switched on with (emu_autostart_interrupt in
+// src/port/platform.c).
+const RUN_VERBS = { cnf: "Run this system", het: "Mount the tape", aws: "Mount the tape" };
+const runVerb = (name) => RUN_VERBS[extOf(name)] || "Submit the job";
 
 function fileIcon(name, isDir) {
   if (isDir) return "▸";
@@ -69,7 +68,7 @@ function fileIcon(name, isDir) {
   return FILE_ICONS[ext] || "•";
 }
 
-// "#/files/games" on the SD card, "#/files/USB:/games" on a stick (FAT
+// "#/files/jobs" on the SD card, "#/files/USB:/jobs" on a stick (FAT
 // names have no ':').
 export function filesHash(path, vol = SD_VOL) {
   path = normPath(path);
@@ -144,12 +143,6 @@ function rowActions(e, path) {
   const items = [];
   if (!e.dir && isRunnable(e.name)) {
     items.push({ label: runVerb(e.name), run: () => runFile(path, e.name) });
-  }
-  if (!e.dir) {
-    for (const slot of slotsFor(e.name)) {
-      items.push({ label: "Insert in " + api.slotName(slot),
-                   run: () => insertFile(slot, path, e.name) });
-    }
   }
   if (!e.dir && e.edit) {
     items.push({ label: "Edit…", run: () => editFile(path, e.name) });
@@ -354,7 +347,7 @@ function renderListing() {
 
 async function runFile(path, name) {
   $("fb-status").className = "msg";
-  $("fb-status").textContent = "Starting " + name + "…";
+  $("fb-status").textContent = (extOf(name) === "cnf" ? "Starting " : "Submitting ") + name + "…";
   try {
     await api.autostart(fbVol, path);
   } catch (e) {
@@ -362,21 +355,7 @@ async function runFile(path, name) {
     $("fb-status").textContent = "Could not start " + name + " — " + e.message;
     return;
   }
-  $("fb-status").textContent = "Started " + name + ".";
-}
-
-// Swap disks: the machine goes on running.
-async function insertFile(slot, path, name) {
-  $("fb-status").className = "msg";
-  $("fb-status").textContent = "Inserting " + name + " in " + api.slotName(slot) + "…";
-  try {
-    await api.insertMedia(slot, fbVol, path);
-  } catch (e) {
-    $("fb-status").className = "msg err";
-    $("fb-status").textContent = "Could not insert " + name + " — " + e.message;
-    return;
-  }
-  $("fb-status").textContent = name + " is in " + api.slotName(slot) + ".";
+  $("fb-status").textContent = (extOf(name) === "cnf" ? "Started " : "Submitted ") + name + ".";
 }
 
 // ---- edit ----
@@ -386,12 +365,13 @@ async function editFile(path, name) {
   if (!result.saved) return;
   if (result.rebooting) {
     $("fb-status").className = "msg";
-    $("fb-status").textContent = "Saved " + name + ". BMAdam is rebooting.";
+    $("fb-status").textContent = "Saved " + name + ". BMMainframe is rebooting.";
     return;
   }
   await loadDir(fbPath);
   $("fb-status").textContent =
-    "Saved " + name + ". Changes take effect after the next reboot.";
+    "Saved " + name + "." +
+    (/\.(jcl|job|cnf)$/i.test(name) ? "" : " Changes take effect after the next reboot.");
 }
 
 // ---- delete ----

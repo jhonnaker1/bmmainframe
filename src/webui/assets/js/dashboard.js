@@ -21,7 +21,7 @@
 // BMA800XL's name and version, without profiles; a storage bar for each
 // USB stick.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Dashboard view and the Pi/system controls: status polling, hardware and
 // storage meters, and the reboot / shut down / restart / disable-web-UI
@@ -30,7 +30,7 @@
 
 import { $, fmtUptime, fmtKB } from "./util.js";
 import * as api from "./api.js";
-import { machineDisplayName, machineShortName, setMachine } from "./machine.js";
+import { machineDisplayName, setMachine } from "./machine.js";
 
 // ---- status polling (polite: back off on failure, pause when hidden) ----
 
@@ -128,18 +128,18 @@ async function pollStatus() {
     $("i-ip").textContent = s.ip || "—";
     setMachine(s);
     $("i-machine").textContent = s.machine ? machineDisplayName() : "—";
-    $("qa-reset-sub").textContent = "Start the " + machineShortName() + " again";
+    $("qa-reset-sub").textContent = "Load the operating system again";
     $("i-model").textContent = s.model || "—";
     $("i-net").textContent = s.net_text || ("status " + s.net_status);
     $("i-ver").textContent = s.version
-      ? "BMAdam " + s.version + (s.git ? " (" + s.git + ")" : "") : "—";
+      ? "BMMainframe " + s.version + (s.git ? " (" + s.git + ")" : "") : "—";
     $("i-uptime").textContent = fmtUptime(s.uptime_secs);
-    refreshMedia();
+    refreshDevices();
 
     if (rebooting) {
       rebooting = false;
       $("action-msg").className = "msg";
-      $("action-msg").textContent = "BMAdam is back online.";
+      $("action-msg").textContent = "BMMainframe is back online.";
       $("qa-reboot").disabled = false;
       $("nav-reboot").disabled = false;
     }
@@ -163,53 +163,27 @@ export function startStatusPolling() {
   pollStatus();
 }
 
-// ---- drives and cartridge slot (after BMA800XL's Media card) ----
+// ---- the mainframe's devices ----
 
-async function refreshMedia() {
-  let media;
+async function refreshDevices() {
+  let devices;
   try {
-    media = await api.getMedia();
+    devices = await api.getDevices();
   } catch (e) {
     return; /* keep what is shown */
   }
   const box = $("disk-list");
   box.textContent = "";
-  for (const f of media) {
+  for (const d of devices) {
     const unit = document.createElement("span");
     unit.className = "unit";
-    unit.textContent = api.slotName(f.slot);
-    const img = document.createElement("span");
-    const name = f.path.split("/").pop();
-    img.className = "img" + (name ? "" : " empty");
-    img.textContent = (name || "empty") + (f.connected ? "" : " (not connected)");
-    if (name) img.title = f.vol + ":" + f.path;
-    let button = document.createElement("span");
-    if (name) {
-      button = document.createElement("button");
-      button.className = "btn";
-      button.textContent = "Eject";
-      button.title = "Eject " + name + " from " + api.slotName(f.slot);
-      button.addEventListener("click", () => ejectMedia(button, f.slot, name));
-    }
-    box.append(unit, img, button);
+    unit.textContent = d.address + " " + d.type;
+    const file = document.createElement("span");
+    file.className = "img" + (d.file && !d.problem ? "" : " empty");
+    file.textContent = [d.file, d.problem && "off: " + d.problem].filter(Boolean).join(" — ") || "on";
+    box.append(unit, file, document.createElement("span"));
   }
-  $("disk-card").hidden = !media.length;
-}
-
-async function ejectMedia(button, slot, name) {
-  button.disabled = true;
-  const msg = $("disk-msg");
-  try {
-    await api.ejectMedia(slot);
-    msg.className = "msg";
-    msg.textContent = "Ejected " + name + ".";
-  } catch (e) {
-    msg.className = "msg err";
-    msg.textContent = "Could not eject " + name + " — " + e.message;
-    button.disabled = false;
-    return;
-  }
-  refreshMedia();
+  $("disk-card").hidden = !devices.length;
 }
 
 // A storage bar for the SD card and each USB stick plugged in.
@@ -259,20 +233,20 @@ export async function rebootNow() {
   } catch (e) {
     /* the connection usually drops as it reboots; that is expected */
   }
-  $("action-msg").textContent = "BMAdam is rebooting. This page will reconnect automatically.";
+  $("action-msg").textContent = "BMMainframe is rebooting. This page will reconnect automatically.";
   scheduleStatus(POLL_FAIL_MS);
 }
 
 async function doReboot() {
-  if (!confirm("Reboot BMAdam now? Any unsaved emulator state will be lost.")) return;
+  if (!confirm("Reboot BMMainframe now?\n\nShut the mainframe's operating system down first: what it is doing is lost.")) return;
   await rebootNow();
 }
 
 async function doShutdown() {
   if (!confirm(
-    "Shut down BMAdam now?\n\n" +
-    "Disk images are saved first. Any other unsaved emulator state is lost, " +
-    "and BMAdam stays off until its power is switched off and on again.")) return;
+    "Shut down BMMainframe now?\n\n" +
+    "Shut the mainframe's operating system down first: what it is doing is lost. " +
+    "BMMainframe stays off until its power is switched off and on again.")) return;
   for (const id of ["qa-shutdown", "nav-shutdown", "qa-reboot", "nav-reboot"]) {
     $(id).disabled = true;
   }
@@ -296,23 +270,23 @@ async function doShutdown() {
   pollTimer = null;
   setConn(false, "Off");
   $("action-msg").textContent =
-    "BMAdam is shutting down. Once its screen goes blank it is safe to " +
+    "BMMainframe is shutting down. Once its screen goes blank it is safe to " +
     "remove power. Reload this page after switching it on again.";
 }
 
 async function doHardReset() {
   if (!confirm(
-    "Restart the emulated machine now, as switching it off and on does?\n\n" +
-    "Anything not saved to disk is lost.")) return;
+    "IPL now: load the mainframe's operating system again?\n\n" +
+    "Shut it down first: what it is doing is lost.")) return;
   $("qa-reset").disabled = true;
   $("action-msg").className = "msg";
-  $("action-msg").textContent = "Restarting…";
+  $("action-msg").textContent = "IPL…";
   try {
     await api.hardReset();
-    $("action-msg").textContent = "Machine restarted.";
+    $("action-msg").textContent = "The operating system is being loaded.";
   } catch (e) {
     $("action-msg").className = "msg err";
-    $("action-msg").textContent = "Restart failed — " + e.message;
+    $("action-msg").textContent = "IPL failed — " + e.message;
   }
   $("qa-reset").disabled = false;
 }

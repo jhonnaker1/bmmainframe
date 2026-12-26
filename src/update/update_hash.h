@@ -20,13 +20,13 @@
 // From BMC64's src/update/update_hash.h, unchanged apart from the BMA800XL
 // name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // SHA-256 (FIPS 180-4) for the updater. (CRC-32 comes from zlib.)
 //
 
-#ifndef BMADAM_UPDATE_HASH_H
-#define BMADAM_UPDATE_HASH_H
+#ifndef BMMAINFRAME_UPDATE_HASH_H
+#define BMMAINFRAME_UPDATE_HASH_H
 
 #include <stdint.h>
 

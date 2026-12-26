@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/assets/js/menu.js, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The pop-up menu behind each file row's "Actions" button. There is one
 // shared menu element on <body>, positioned from the button, rather than a

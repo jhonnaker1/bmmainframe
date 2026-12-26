@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's tools/sdcard/sd_fs_posix.c:
 // sd_path_space_kb().
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // sd_fs.h on a PC folder, for the host tests (updater and profiles). The
 // "card" is the folder in SD_TEST_ROOT. Setting SD_TEST_CRASH_AFTER=N makes

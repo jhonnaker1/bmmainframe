@@ -1,5 +1,5 @@
 #
-# Makefile for the BMAdam kernel image.
+# Makefile for the BMMainframe kernel image.
 #
 # Run ./make_all.sh once first; it builds circle-stdlib and then this.
 # After that "make" rebuilds the kernel image for the board circle-stdlib is
@@ -20,18 +20,19 @@ include third_party/circle-stdlib/Config.mk
 # pick the board's display and sound code.
 include $(CIRCLEHOME)/Config.mk
 
-BMADAM_VERSION ?= $(shell tools/version.sh --semver)
-BMADAM_GIT ?= $(shell tools/version.sh --git)
-# The adamcore commit the submodule is at.
-ADAMCORE_VERSION := $(shell git -C third_party/adamcore rev-parse --short HEAD 2>/dev/null || echo unknown)
+BMMAINFRAME_VERSION ?= $(shell tools/version.sh --semver)
+BMMAINFRAME_GIT ?= $(shell tools/version.sh --git)
+# The commit third_party/sims is from.
+SIMS_VERSION := $(shell cat third_party/sims/COMMIT 2>/dev/null || echo unknown)
 
-include src/port/adamcore.mk
+include src/port/sims.mk
 # zlib: release zips.
 include src/port/zlib.mk
 
 BUILD := build
-ADAMCORE_OBJS := $(addprefix $(BUILD)/adamcore/,$(ADAMCORE_SRCS:.c=.o))
-ADAMCORE_LIB := $(BUILD)/libadamcore.a
+SIMS_OBJS := $(addprefix $(BUILD)/sims/,$(SIMS_SRCS:.c=.o))
+SIMS_GLUE_OBJS := $(addprefix $(BUILD)/glue/,$(SIMS_GLUE_SRCS:.c=.o))
+SIMS_LIB := $(BUILD)/libsims.a
 ZLIB := third_party/zlib
 ZLIB_OBJS := $(addprefix $(BUILD)/zlib/,$(ZLIB_SRCS:.c=.o))
 ZLIB_LIB := $(BUILD)/libz.a
@@ -40,7 +41,7 @@ OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/platform.o src/port/menu.o src/port/osd.o \
        src/port/fswrap.o src/port/usbsticks.o src/port/posix_extra.o \
        src/port/profiles.o \
-       $(addprefix src/port/,$(ADAMCORE_PORT_SRCS:.c=.o)) \
+       $(addprefix src/port/,$(SIMS_PORT_SRCS:.c=.o)) \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
        src/webui/webui_machine.o src/webui/webui_assets.o \
@@ -92,29 +93,32 @@ INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) -I $(CIRCLEHOME)/addon/fatfs
 LDFLAGS += --wrap=stat --wrap=lstat --wrap=open --wrap=fopen --wrap=opendir \
            --wrap=readdir --wrap=closedir --wrap=unlink --wrap=rename --wrap=mkdir
 
-VERSION_DEFINES = -DBMADAM_VERSION=\"$(BMADAM_VERSION)\" \
-                  -DBMADAM_GIT=\"$(BMADAM_GIT)\" -DADAMCORE_GIT=\"$(ADAMCORE_VERSION)\"
+VERSION_DEFINES = -DBMMAINFRAME_VERSION=\"$(BMMAINFRAME_VERSION)\" \
+                  -DBMMAINFRAME_GIT=\"$(BMMAINFRAME_GIT)\" -DSIMS_GIT=\"$(SIMS_VERSION)\"
 CFLAGS += $(VERSION_DEFINES)
 CPPFLAGS += $(VERSION_DEFINES)
 
 src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 
-# adamcore: compiled into build/ so the submodule stays as it is, with
-# its own options (adamcore.mk). A static pattern rule:
+# The simulator, and the port's files that use its headers: compiled into
+# build/ with their own options (sims.mk). Static pattern rules:
 # Circle's own %.o: %.c (Rules.mk) would otherwise be tried first (make
 # 3.81, macOS's, takes the first rule that matches).
-$(ADAMCORE_OBJS): $(BUILD)/adamcore/%.o: $(ADAMCORE)/src/%.c
+SIMS_HEADERS := $(wildcard $(SIMS)/*.h) $(wildcard $(SIMS)/IBM360/*.h)
+$(SIMS_OBJS): $(BUILD)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS)
 	@mkdir -p $(dir $@)
 	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(ADAMCORE_CFLAGS) -c -o $@ $<
+	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
 
-$(ADAMCORE_LIB): $(ADAMCORE_OBJS)
+$(SIMS_GLUE_OBJS): $(BUILD)/glue/%.o: src/port/%.c $(SIMS_HEADERS) $(wildcard src/port/*.h) src/host.h
+	@mkdir -p $(dir $@)
+	@echo "  CC    $<"
+	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
+
+$(SIMS_LIB): $(SIMS_OBJS) $(SIMS_GLUE_OBJS)
 	@echo "  AR    $@"
 	@rm -f $@
-	@$(AR) cr $@ $(ADAMCORE_OBJS)
-
-# The port's files see adamcore's headers.
-src/port/%.o src/port/%.d: CFLAGS += -I $(ADAMCORE)/include -I $(ADAMCORE)/src
+	@$(AR) cr $@ $^
 
 # zlib, likewise, for the updater.
 $(ZLIB_OBJS): $(BUILD)/zlib/%.o: $(ZLIB)/%.c
@@ -128,6 +132,7 @@ $(ZLIB_LIB): $(ZLIB_OBJS)
 	@$(AR) cr $@ $(ZLIB_OBJS)
 
 src/update/%.o src/update/%.d: CFLAGS += -std=gnu11 -I $(ZLIB)
+src/port/tapefile.o src/port/tapefile.d: CFLAGS += -I $(ZLIB)
 
 # The web UI's pages are compiled in. Regenerate them when they change, or
 # when the Update page's settings (updater.cfg) or its list of official
@@ -138,7 +143,7 @@ src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py \
 	@echo "  GEN   $@"
 	@python3 tools/gen_webui_assets.py
 
-$(TARGET).img: $(ADAMCORE_LIB) $(ZLIB_LIB)
+$(TARGET).img: $(SIMS_LIB) $(ZLIB_LIB)
 
 ifneq ($(filter 4 5,$(RASPPI)),)
 VIDEOCORE_LIBS :=
@@ -152,7 +157,7 @@ VIDEOCORE_LIBS := \
 	$(CIRCLEHOME)/addon/linux/liblinuxemu.a
 endif
 
-LIBS := $(ADAMCORE_LIB) $(ZLIB_LIB) \
+LIBS := $(SIMS_LIB) $(ZLIB_LIB) \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libm.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libc.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libcirclenewlib.a \

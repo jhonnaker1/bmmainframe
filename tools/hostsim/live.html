@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BMAdam Live</title>
+<title>BMMainframe Live</title>
 <style>
   :root {
     --bg: #101010;
@@ -84,26 +84,26 @@
 </style>
 </head>
 <body>
-<h1>BMAdam <span>live in the host simulator</span></h1>
+<h1>BMMainframe <span>live in the host simulator</span></h1>
 <div id="screen-wrap" tabindex="0">
-  <canvas id="screen" width="640" height="240"></canvas>
+  <canvas id="screen" width="720" height="480"></canvas>
   <div id="click">Click here to start (keyboard and sound)</div>
 </div>
 <div id="bar">
-  <button data-key="69">Menu (F12)</button>
-  <button data-key="67">QUIT (F10)</button>
-  <button data-key="61">CLEAR (F4)</button>
-  <button data-key="41">BACK (Esc)</button>
+  <button data-key="72">Menu (Pause)</button>
+  <button data-key="71">Clear</button>
+  <button data-key="75">PA1</button>
+  <button data-key="41">Reset (Esc)</button>
   <button data-key="57">Caps Lock</button>
   <button id="sound">Sound: off</button>
 </div>
 <div id="status">Connecting...</div>
-<div id="help">Type straight into the screen once it has focus: it is the ADAM's keyboard (F1 to F6 the Smart Keys, F7 to F10 WILD CARD, UNDO, MOVE/COPY and STORE/GET, Esc ESCAPE/WP). The numeric keypad is hand controller 1's keypad; F11 makes the keyboard hand controller 1 (arrows, Space and Alt). F12 opens BMAdam's menu (cartridge, disks and data pack, the machine). A gamepad is a hand controller (A and B its buttons, X 1, Y 2, Home menu).</div>
+<div id="help">Type into the terminal once it has focus: F1 to F12 are PF1 to PF12 (Shift: PF13 to PF24), Alt+1 to 3 PA1 to PA3, Alt+C Clear, Esc Reset, Ctrl+F1 to F4 the other terminals. Pause opens BMMainframe's menu.</div>
 
 <script>
 "use strict";
 
-// KeyboardEvent.code to USB HID usage, which BMAdam takes.
+// KeyboardEvent.code to USB HID usage, which BMMainframe takes.
 const USAGE = {
   Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
   Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30,

@@ -20,10 +20,10 @@
 // Modified for BMA800XL from BMC64's src/update/update_stub.c: this notice,
 // and also built into the PC test harness.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Built instead of the updater when updater.cfg has updater = off (or there is
-// no updater.cfg): the two entry points do nothing, so bmadam-update.zip is ignored.
+// no updater.cfg): the two entry points do nothing, so bmmainframe-update.zip is ignored.
 //
 
 #include "update.h"

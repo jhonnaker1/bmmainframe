@@ -20,17 +20,17 @@
 // Modified for BMA800XL from BMC64's src/vice_network.h: rewritten for
 // BMA800XL's network start up from cmdline.txt.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Ethernet or Wi-Fi networking and the web UI, set up from cmdline.txt.
 // Modified for BMA800XL from BMC64's network start up (viceapp.cpp,
 // vice_network.cpp): rewritten to take its settings from cmdline.txt and
 // start the web UI and network time.
-// Changed for BMAdam.
+// Changed for BMMainframe.
 //
 
-#ifndef BMADAM_NETWORK_H_
-#define BMADAM_NETWORK_H_
+#ifndef BMMAINFRAME_NETWORK_H_
+#define BMMAINFRAME_NETWORK_H_
 
 class Options;
 

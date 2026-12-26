@@ -20,15 +20,15 @@
 // From BMC64's src/update/update_zip.h, unchanged apart from the BMA800XL
 // name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Minimal zip reader for the updater: reads the central directory and streams
 // one entry at a time (stored, or deflate through zlib), checking its CRC-32
 // and size. ZIP64, encryption and multi-disk archives are refused.
 //
 
-#ifndef BMADAM_UPDATE_ZIP_H
-#define BMADAM_UPDATE_ZIP_H
+#ifndef BMMAINFRAME_UPDATE_ZIP_H
+#define BMMAINFRAME_UPDATE_ZIP_H
 
 #include <stdint.h>
 

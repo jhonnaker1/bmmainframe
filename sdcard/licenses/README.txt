@@ -1,12 +1,13 @@
 Licences
 ========
 
-BMAdam itself is under the GNU General Public License version 3
+BMMainframe itself is under the GNU General Public License version 3
 (LICENSE.txt in the root of the card). It includes code from other
 projects; this folder has their notices and licences:
 
-  adamcore.txt    adamcore, the Coleco ADAM and ColecoVision emulator
-                  core by Thomas Cherryhomes (GPL version 3 or later).
+  sims.txt        The IBM System/360 and System/370 simulator by Richard
+                  Cornwell, for SIMH, with changes (MIT style).
+  x3270.txt       The terminal's font, from x3270 (BSD).
   crt-pi.txt      The crt-pi CRT shader by davej (GPL version 2 or later).
   Mesa-MIT.txt    Material from the Mesa 3D graphics library's Broadcom
                   V3D drivers, for the Raspberry Pi 4 and Pi 5 GPU (MIT).
@@ -26,5 +27,5 @@ projects; this folder has their notices and licences:
 The Raspberry Pi firmware and Wi-Fi firmware licences are with the
 firmware (LICENCE.broadcom, COPYING.linux, and the firmware folder).
 
-All third-party software in BMAdam:
-https://github.com/jhonnaker1/bmadam/blob/main/docs/THIRD_PARTY.md
+All third-party software in BMMainframe:
+https://github.com/jhonnaker1/bmmainframe/blob/main/docs/THIRD_PARTY.md

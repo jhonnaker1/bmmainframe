@@ -20,16 +20,16 @@
 // Modified for BMA800XL from BMC64's src/update/update.h: called from
 // BMA800XL's kernel and emulator start up.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
-// The BMAdam Updater: applies /bmadam-update.zip. See docs/UPDATER.md for
+// The BMMainframe Updater: applies /bmmainframe-update.zip. See docs/UPDATER.md for
 // what the user sees.
 //
-// This is the only header the rest of BMAdam includes.
+// This is the only header the rest of BMMainframe includes.
 //
 
-#ifndef BMADAM_UPDATE_H
-#define BMADAM_UPDATE_H
+#ifndef BMMAINFRAME_UPDATE_H
+#define BMMAINFRAME_UPDATE_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,12 +38,12 @@ extern "C" {
 // Early boot on core 0, once the SD card is mounted and before the network and
 // USB start. Finishes an update that was interrupted while files were being
 // moved into place (and reboots if it did), then remembers whether
-// /bmadam-update.zip is waiting.
+// /bmmainframe-update.zip is waiting.
 void update_boot_check(void);
 
-// On the emulator's core, before the ADAM starts. If an update is waiting,
+// On the emulator's core, before the mainframe starts. If an update is waiting,
 // shows the update view. Returns when the user chooses not to update now; if
-// the update is applied, BMAdam reboots instead.
+// the update is applied, BMMainframe reboots instead.
 void update_run_if_pending(void);
 
 #ifdef __cplusplus

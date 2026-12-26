@@ -17,11 +17,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The Pi 5's direct display driver's picture: two 32-bit pixel buffers,
 // shown in turn as one HVS plane, scaled to its place on the screen by the
-// BCM2712's HVS (hvs.h). BMAdam draws a frame into the buffer not on
+// BCM2712's HVS (hvs.h). BMMainframe draws a frame into the buffer not on
 // screen, then flips. The same interface as the Pi 4's (src/kms/pi4/).
 //
 // The buffers are in the ARM's memory when the HVS reads the firmware's
@@ -39,8 +39,8 @@
 //    them while it waits for a frame.
 //
 
-#ifndef BMADAM_KMS_PI5_DISPLAY_H_
-#define BMADAM_KMS_PI5_DISPLAY_H_
+#ifndef BMMAINFRAME_KMS_PI5_DISPLAY_H_
+#define BMMAINFRAME_KMS_PI5_DISPLAY_H_
 
 #include "hvs.h"
 #include "modeset.h"

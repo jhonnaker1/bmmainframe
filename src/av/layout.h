@@ -1,7 +1,7 @@
 //
 // layout.h
 //
-// Where the ADAM's picture goes on the display, for every Pi (the
+// Where the picture goes on the display, for every Pi (the
 // framebuffer and the direct display driver on the Pi 4 and 5,
 // src/av/video.cpp, and the firmware's layer on the others,
 // src/kernel.cpp), and the size the CRT shader draws at. Kept apart from
@@ -17,12 +17,12 @@
 //
 // From BMMacintosh, through BMAtariST.
 //
-// This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+// This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
 // Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMADAM_AV_LAYOUT_H
-#define BMADAM_AV_LAYOUT_H
+#ifndef BMMAINFRAME_AV_LAYOUT_H
+#define BMMAINFRAME_AV_LAYOUT_H
 
 struct PictureLayout {
   unsigned x, y, w, h;  // on the display, centred

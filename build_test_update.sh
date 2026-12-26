@@ -21,9 +21,9 @@
 # Modified for BMA800XL from BMC64's build_test_update.sh: BMA800XL's names
 # and its VERSION file.
 #
-# Modified for BMAdam.
+# Modified for BMMainframe.
 #
-# Makes build/bmadam-update.zip from the card staged by build_sdcard.sh, to
+# Makes build/bmmainframe-update.zip from the card staged by build_sdcard.sh, to
 # test the updater. Copy it to the top folder of an SD card that runs a build
 # with the updater, then boot.
 #
@@ -39,7 +39,7 @@ set -e
 
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
 STAGING_DIR="$SRC_DIR/build/sdcard"
-OUT="$SRC_DIR/build/bmadam-update.zip"
+OUT="$SRC_DIR/build/bmmainframe-update.zip"
 
 if [ ! -d "$STAGING_DIR" ]
 then
@@ -64,5 +64,5 @@ python3 "$SRC_DIR/tools/update/gen_update_manifest.py" package \
 python3 "$SRC_DIR/tools/update/gen_update_manifest.py" check "$OUT"
 
 echo "Copy $OUT to the top folder of the SD card (keep the name"
-echo "bmadam-update.zip), then boot. The Web UI's Update page also takes it,"
+echo "bmmainframe-update.zip), then boot. The Web UI's Update page also takes it,"
 echo "after warning that it doesn't match a release on GitHub."

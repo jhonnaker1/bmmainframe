@@ -1,7 +1,7 @@
 //
 // screen-captures.js - browse and manage PNG screen captures.
 // Sources: BMA800XL's files.js, menu.js and the filesystem API in api.js.
-// Modified for BMAtariST and BMAdam.
+// Modified for BMAtariST and BMMainframe.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 
@@ -11,11 +11,11 @@ import { toggleMenu } from "./menu.js";
 
 const FOLDER = "/screencaptures";
 const PAGE_SIZE = 10;
-const VIEW_STORE = "bmadam.screenCaptures.view";
+const VIEW_STORE = "bmmainframe.screenCaptures.view";
 const { state: sort, init: initCaptureSort } = tableSort({
   view: "view-screen-captures",
   picker: "capture-sort",
-  storageKey: "bmadam.screenCaptures.sort",
+  storageKey: "bmmainframe.screenCaptures.sort",
   firstDir: { name: -1, mtime: -1 },
   initial: { key: "name", dir: -1 },
   onChange: () => {

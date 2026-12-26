@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The picture drawn by the 3D GPU of the Pi 4 or Pi 5: the emulator's
 // RGB565 screen is turned into 32-bit colour in a texture by the ARM (it
@@ -31,8 +31,8 @@
 // treated alike, so they come out in the order they went in.
 //
 
-#ifndef BMADAM_V3D_CRT_H_
-#define BMADAM_V3D_CRT_H_
+#ifndef BMMAINFRAME_V3D_CRT_H_
+#define BMMAINFRAME_V3D_CRT_H_
 
 #include "draw.h"
 

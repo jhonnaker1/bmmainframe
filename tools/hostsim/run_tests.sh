@@ -4,20 +4,18 @@
 # scripted tests and checks the results.
 #
 #   tools/hostsim/run_tests.sh
-#   BMADAM_ROMS=~/roms BMADAM_MEDIA=~/adam tools/hostsim/run_tests.sh
+#   BMMAINFRAME_SYSTEM=~/mvs38j tools/hostsim/run_tests.sh
 #
-# Coleco's ROMs can't be shipped, so without them only what needs none is
-# tested: the message saying they are missing, the menu, settings, the web
-# UI's requests, USB sticks and the sound buffer. BMADAM_ROMS is a folder
-# with them (MAME's adam.zip unzipped: os7.u2, "eos 6 rev 57 08dd.u22",
-# wp_r80.rom; or OS7.ROM, EOS.ROM, WRITER.ROM): SmartWriter is typed
-# in. BMADAM_MEDIA is a folder with software to run, each test done if its
-# file is there: cpm.dsk (CP/M 2.2 for the ADAM, which saves a file, from
-# BMAdam's disk drive and from a stand-in FujiNet, fake_fujinet.py),
-# buck.ddp (Buck Rogers' data pack), dk.bin (Donkey Kong's cartridge) and
-# megacart.rom (a cartridge over 32K that needs the Super Game Module,
-# as Adventure Island does). Output, including screenshots
-# (.ppm), goes to tools/hostsim/out/.
+# Operating systems are too big to come with the tests, so without one a small
+# disk made for them is IPLed (make_test_disk.py): the terminal, keyboard, alarm,
+# typewriter, menu, settings, profiles, web UI requests, USB sticks, sound buffer and the
+# updater. BMMAINFRAME_SYSTEM is a folder with MVS 3.8j (its configuration and
+# uncompressed disks): it is started, runs a job, and TSO is logged on to from
+# the screen and over the network. Its disks aren't changed. BMMAINFRAME_USER is a
+# TSO user with no password there (hmvs01).
+# BMMAINFRAME_TK5 is a folder with TK5 (MVS 3.8j on 3390 disks): it starts by
+# itself, runs a job, and is shut down, which takes three minutes.
+# Output, including screenshots (.ppm), goes to tools/hostsim/out/.
 #
 
 set -u
@@ -25,7 +23,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 OUT=$HERE/out
-SIM=$HERE/build/bmadam_sim
+SIM=$HERE/build/bmmainframe_sim
 
 make -s -C "$HERE" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)" || exit 1
 
@@ -36,18 +34,21 @@ FAILED=0
 pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1: $2"; FAILED=$((FAILED + 1)); }
 
-# run NAME REFRESH CMDLINE SCRIPT [ROMS]: runs the simulator in out/NAME, a
-# stand-in SD card with the ROM files of the folder ROMS (none by default)
-# in its roms folder.
+python3 "$HERE/make_test_disk.py" "$OUT/system/mainframe/test" || exit 1
+
+# system NAME: gives the stand-in SD card out/NAME the test disk's system
+system() {
+    mkdir -p "$OUT/$1/jobs"
+    cp -r "$OUT/system/mainframe" "$OUT/$1/"
+}
+
+# run NAME REFRESH CMDLINE SCRIPT: runs the simulator in out/NAME, a
+# stand-in SD card.
 run() {
-    local name=$1 refresh=$2 cmdline=$3 script=$4 roms=${5-}
-    mkdir -p "$OUT/$name/roms"
-    if [ -n "$roms" ] && [ ! -f "$OUT/$name/roms/.copied" ]; then
-        cp "$roms"/* "$OUT/$name/roms/" 2>/dev/null
-        touch "$OUT/$name/roms/.copied"
-    fi
-    (cd "$OUT/$name" && printf "$script" | BMADAM_REFRESH=$refresh \
-        BMADAM_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+    local name=$1 refresh=$2 cmdline=$3 script=$4
+    mkdir -p "$OUT/$name"
+    (cd "$OUT/$name" && printf "$script" | BMMAINFRAME_REFRESH=$refresh \
+        BMMAINFRAME_CMDLINE="root=. $cmdline tn3270=0" "$SIM" > log.txt 2>&1)
 }
 
 # check_log NAME REGEX MESSAGE: the log must contain REGEX
@@ -124,8 +125,8 @@ print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == want))
 EOF
 }
 
-# The menu's cyan (osd.c's C_BG, 0x475e).
-CYAN="64 232 240"
+# The menu's bar (osd.c's C_BAR, 0x2589).
+BAR="32 176 72"
 
 # colour NAME FILE R G B MIN WHAT: at least MIN pixels of that colour
 colour() {
@@ -154,7 +155,7 @@ differ() {
 }
 
 # USB HID usages used below.
-F11=0x44 F12=0x45 DOWN=0x51 UP=0x52 ENTER=0x28 ESC=0x29 POWER=0x66 KP1=0x59 ROW1=0x1e
+PAUSE=0x48 F12=0x45 DOWN=0x51 UP=0x52 ENTER=0x28 ESC=0x29 POWER=0x66 KP1=0x59 ROW1=0x1e
 
 # KEY USAGE FRAME: press at FRAME, release two frames later
 key() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" $(($2 + 2)) "$1"; }
@@ -166,26 +167,39 @@ downs() {
     for ((i = 0; i < $1; i++)); do key $DOWN $(($2 + i * 4)); done
 }
 
-echo "No ROMs"
-run noroms 60 "" "100 shot a.ppm\n110 audio\n111 quit\n"
-check_log noroms "BIOS \\(OS7\\.ROM\\) isn't in the roms folder" "it says the ROMs are missing"
-colour noroms a $CYAN 5000 "on the menu's screen"
-check_log noroms "view 640x460" "shown in the on-screen display"
-run norom-cv 60 "colecovision=1" "100 quit\n"
-check_log norom-cv "BIOS \\(OS7\\.ROM\\) isn't in the roms folder" "a ColecoVision needs only the BIOS"
+# The groups of tests don't depend on each other: they run together, each
+# with its output in out/GROUP.txt, and are shown in order.
+GROUPS_RUN=
+group() {
+    GROUPS_RUN="$GROUPS_RUN $1"
+    "$1" > "$OUT/$1.txt" 2>&1 &
+}
 
-echo "Disk image and data pack blocks (drives_test.c)"
-mkdir -p "$OUT/drives"
-if (cd "$OUT/drives" && "$HERE/build/drives_test" > log.txt 2>&1); then
-    cat "$OUT/drives/log.txt"
-else
-    cat "$OUT/drives/log.txt"
-    fail drives "see out/drives/log.txt"
-fi
+t_no_system() {
+echo "No system"
+run nosystem 60 "" "100 shot a.ppm\\n101 quit\\n"
+check_log nosystem "There is no system in the card's mainframe folder" "it says there is none"
+colour nosystem a $BAR 5000 "on the menu's screen"
+}
 
+t_a_disk_to_ipl() {
+echo "A disk to IPL (make_test_disk.py)"
+system ipl
+run ipl 60 "" "30 wait TEST DISK\\n+5 audio\\n+1 type Hello, there\\\\n\\n+20 text\\n+1 shot a.ppm\\n+1 devices\\n$(key $PAUSE '+5')+10 quit\\n"
+check_log ipl "test\\.cnf, 1 MB" "the system on the card is found"
+check_log ipl "IPL from 190" "and IPLed"
+check_text ipl "^ *Hello, there" "what is typed gets to the program and back"
+check_log ipl "191.*3350.*file not found" "a disk that is missing is reported"
+sound_made ipl
+run ipl 60 "" "30 wait TEST DISK\\n+5 type stop\\\\n\\n+20 shot b.ppm\\n+1 quit\\n"
+check_log ipl "stopped, PSW 00020000 00000ABC" "a wait state is shown"
+}
+
+t_sound_at_44_1_and_48() {
 echo "Sound at 44.1 and 48 kHz"
 for rate in 44100 48000; do
-    BMADAM_SIM_RATE=$rate run sound$rate 60 "" "1000 audio\n1001 quit\n" "${BMADAM_ROMS:-}"
+    system sound$rate
+    BMMAINFRAME_SIM_RATE=$rate run sound$rate 60 "" "900 type x\\\\n\\n1000 audio\\n1001 quit\\n"
     line=$(grep "audio written" "$OUT/sound$rate/log.txt" | tail -1)
     max=$(echo "$line" | sed 's/.*after write max \([0-9]*\).*/\1/')
     cap=$(grep "sound open" "$OUT/sound$rate/log.txt" | head -1 | sed 's/.*, \([0-9]*\) frames.*/\1/')
@@ -196,82 +210,111 @@ for rate in 44100 48000; do
     fi
     no_underruns sound$rate
 done
+}
 
-echo "Menu (F12)"
-run menu 60 "" "100 shot before.ppm\n$(key $F12 110)130 shot menu.ppm\n$(key $ESC 140)160 shot after.ppm\n161 quit\n" "${BMADAM_ROMS:-}"
-colour menu menu $CYAN 5000 "F12 opens the menu"
-differ menu before menu
-run padmenu 60 "" '100 pad 0 0\n110 pad 0 0x0100\n114 pad 0 0\n130 shot menu.ppm\n131 quit\n' "${BMADAM_ROMS:-}"
-colour padmenu menu $CYAN 5000 "a gamepad's Home opens the menu"
+t_menu() {
+echo "Menu"
+system menu
+run menu 60 "" "100 shot before.ppm\\n$(key $PAUSE 110)130 shot menu.ppm\\n$(key $ESC 140)160 shot after.ppm\\n161 quit\\n"
+colour menu menu $BAR 5000 "Pause opens the menu"
+same menu before after
+system padmenu
+run padmenu 60 "" '100 pad 0 0\n110 pad 0 0x0100\n114 pad 0 0\n130 shot menu.ppm\n131 quit\n'
+colour padmenu menu $BAR 5000 "a gamepad's Home opens the menu"
 
+echo "The mainframe goes on behind the menu"
+system behind
+run behind 60 "" "30 wait TEST DISK\\n+5 type ab\\\\n\\n$(key $PAUSE '+1')+30 text\\n+1 quit\\n"
+check_text behind "^ *ab" "the program answered with the menu open"
+}
+
+t_settings_are_saved() {
 echo "Settings are saved"
-# Menu, Machine (four down, past the line), Machine (three down): the
-# ColecoVision (one down).
-run machine 60 "" "$(key $F12 100)$(downs 4 110)$(key $ENTER 140)$(downs 3 150)$(key $ENTER 170)$(key $DOWN 180)$(key $ENTER 190)230 quit\n"
-check_cfg machine bmadam.cfg "^colecovision=1" "Machine: the ColecoVision, saved to bmadam.cfg"
-# Menu, Hand Controllers (six down), Hand Controller 1, two down from USB
-# Gamepad 1.
-run joystick 60 "" "$(key $F12 100)$(downs 6 110)$(key $ENTER 140)$(key $ENTER 150)$(downs 2 160)$(key $ENTER 175)$(key $F12 190)210 quit\n"
-check_cfg joystick bmadam.cfg "^joy1=gpio1" "hand controller 1 set to GPIO Joystick 1"
-run keyswitch 60 "" "$(key $F11 100)140 quit\n"
-check_cfg keyswitch bmadam.cfg "^keyboard_controller=1" "F11 makes the keyboard hand controller 1"
+# Menu, Mainframe (two down), IPL at Power On (four down).
+system autoipl
+run autoipl 60 "" "$(key $PAUSE 100)$(downs 2 110)$(key $ENTER 140)$(downs 4 150)$(key $ENTER 170)200 quit\\n"
+check_cfg autoipl bmmainframe.cfg "^autoipl=0" "no IPL at power on, saved to bmmainframe.cfg"
+run autoipl 60 "" "100 quit\\n"
+check_nolog autoipl "IPL from" "and none the next time"
+# Menu, Terminal and Keys (three down), Colours (one down): the next one.
+system colours
+run colours 60 "" "30 wait TEST DISK\\n+1 shot a.ppm\\n$(key $PAUSE 100)$(downs 3 110)$(key $ENTER 140)$(key $DOWN 150)$(key $ENTER 160)$(key $DOWN 170)$(key $ENTER 180)$(key $PAUSE 190)220 shot b.ppm\\n221 quit\\n"
+check_cfg colours bmmainframe.cfg "^palette=1" "Terminal: other colours"
+differ colours a b
 
+echo "A job from the menu"
+# test.cnf's reader takes it; the test's program doesn't read it.
+system jobs
+echo "//TEST JOB" > "$OUT/jobs/jobs/test.jcl"
+run jobs 60 "" "$(key $PAUSE 100)$(key $ENTER 110)125 shot list.ppm\\n$(key $DOWN 130)$(key $ENTER 140)180 quit\\n"
+check_log jobs "test\\.jcl" "put in the card reader"
+}
+
+t_profiles() {
 echo "Profiles"
 # From the web UI: a new one, its own settings, and back.
-run profiles 60 "" "100 profile create Smart BASIC\n105 profile-result\n110 profile rename smart-basic|My BASIC\n115 profile-result\n$(key $F11 120)130 profile list\n135 profile-result\n140 profile switch main\n140 profile switch main\n150 profile-result\n160 profile list\n165 profile-result\n$(key $F11 170)$(key $F11 180)190 profile delete main\n195 profile-result\n200 profile switch nothing\n205 profile-result\n210 profile create  bad\n215 profile-result\n220 profile switch smart-basic\n225 profile-result\n230 profile delete smart-basic\n235 profile-result\n301 quit\n"
+system profiles
+# Terminal and Keys (three down), Colours (one down): the next one.
+run profiles 60 "autoipl=0" "100 profile create Test system\n105 profile-result\n110 profile rename test-system|My System\n115 profile-result\n$(key $PAUSE 120)$(downs 3 125)$(key $ENTER 140)$(key $DOWN 150)$(key $ENTER 160)$(key $DOWN 170)$(key $ENTER 180)$(key $PAUSE 190)+10 profile list\n+5 profile-result\n+5 profile switch main\n+0 profile switch main\n+10 profile-result\n+10 profile list\n+5 profile-result\n+10 profile delete main\n+5 profile-result\n+5 profile switch nothing\n+5 profile-result\n+5 profile create  bad\n+5 profile-result\n+5 profile switch test-system\n+5 profile-result\n+5 profile delete test-system\n+5 profile-result\n+10 quit\n"
 check_log profiles "frame 105 profile result: 200" "a new profile"
-check_log profiles "\"running\":\"smart-basic\".*\"name\":\"Main\".*\"name\":\"My BASIC\",\"machine\":\"Coleco ADAM\"" "listed, with its new name"
-check_cfg profiles profiles/smart-basic/bmadam.cfg "^keyboard_controller=1" "its settings are its own"
+check_log profiles "\"running\":\"test-system\".*\"name\":\"Main\".*\"name\":\"My System\",\"machine\":\"The first system on the card\"" "listed, with its new name"
+check_cfg profiles profiles/test-system/bmmainframe.cfg "^palette=1" "its settings are its own"
 check_log profiles "profile request: busy" "one request at a time"
-check_log profiles "frame 150 profile result: 200" "back to Main"
+check_log profiles "profile result: 200" "back to Main"
 check_log profiles "\"running\":\"main\"" "Main runs"
-check_cfg profiles bmadam.cfg "^keyboard_controller=0" "Main's settings are in the card's bmadam.cfg"
-check_log profiles "frame 195 profile result: 409 Main can't" "Main can't be deleted"
-check_log profiles "frame 205 profile result: 409 There is no such" "no such profile"
-check_log profiles "frame 225 profile result: 200" "switched without a reboot"
-check_log profiles "frame 235 profile result: 409 The running" "the running one can't be deleted"
-check_cfg profiles profiles/active.txt "^profile=smart-basic" "the choice is kept"
+if grep -qs "^palette=1" "$OUT/profiles/bmmainframe.cfg"; then
+    fail profiles "Main has the other profile's colours"
+else
+    pass "profiles: Main's settings are in the card's bmmainframe.cfg"
+fi
+check_log profiles "profile result: 409 Main can't" "Main can't be deleted"
+check_log profiles "profile result: 409 There is no such" "no such profile"
+check_log profiles "profile result: 200" "switched without a reboot"
+check_log profiles "profile result: 409 The running" "the running one can't be deleted"
+check_cfg profiles profiles/active.txt "^profile=test-system" "the choice is kept"
 run profiles 60 "" "50 quit\n"
-check_log profiles "profile My BASIC" "started at the next power-on"
+check_log profiles "profile My System" "started at the next power-on"
 echo "profile=gone" > "$OUT/profiles/profiles/active.txt"
-run profiles 60 "" "50 profile delete smart-basic\n55 profile-result\n60 quit\n"
+run profiles 60 "" "50 profile delete test-system\n55 profile-result\n60 quit\n"
 check_log profiles "Profile gone can't be read: started Main" "one that is gone: Main instead"
-check_log profiles "frame 55 profile result: 200" "deleted"
-if [ -e "$OUT/profiles/profiles/smart-basic" ]; then
+check_log profiles "profile result: 200" "deleted"
+if [ -e "$OUT/profiles/profiles/test-system" ]; then
     fail profiles "a deleted profile's folder is still there"
 else
     pass "profiles: its folder is gone"
 fi
-# Menu, Profiles (five down, past the line): a new one, then Main again
+# Menu, Profiles (four down): a new one, then Main again
 # (first of the list).
-run profilemenu 60 "" "$(key $F12 100)$(downs 5 110)138 shot main.ppm\n$(key $ENTER 140)150 shot profiles.ppm\n$(key $DOWN 152)$(key $ENTER 160)170 type games\n$(key $ENTER 220)$(key $ENTER 235)$(key $UP 245)$(key $ENTER 255)265 shot list.ppm\n$(key $UP 270)$(key $ENTER 280)400 shot after.ppm\n401 quit\n"
+system profilemenu
+run profilemenu 60 "autoipl=0" "$(key $PAUSE 100)$(downs 4 110)138 shot main.ppm\n$(key $ENTER 140)150 shot profiles.ppm\n$(key $DOWN 152)$(key $ENTER 160)170 type games\n$(key $ENTER 220)$(key $ENTER 235)$(key $UP 245)$(key $ENTER 255)265 shot list.ppm\n$(key $UP 270)$(key $ENTER 280)400 shot after.ppm\n401 quit\n"
 check_log profilemenu "new profile games" "Profiles > New from the Settings Now"
 check_cfg profilemenu profiles/active.txt "^profile=main" "Profiles > Switch to"
-check_log profilemenu "BMAdam: profile Main" "the machine starts again as it"
+check_log profilemenu "BMMainframe: profile Main" "the machine starts again as it"
+}
 
-echo "The web UI's drives with nothing running"
-run nodrive 60 "" '100 slots\n100 media 1 ./x.dsk\n105 media-result\n110 quit\n'
-check_log nodrive "slot 1: empty \(off\)" "the drives are shown as not connected"
-check_log nodrive "media result: no drive" "and nothing goes in"
-
+t_the_clock_and_sync_t() {
 echo "The clock and Sync Time Now in the Network menu"
-# Menu, Network (nine down, past the line), Sync Time Now (eight down).
-BMADAM_IP=192.0.2.1 run clock 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 160)$(downs 8 170)210 shot unset.ppm\n$(key $ENTER 220)250 shot syncing.ppm\n350 shot set.ppm\n$(key $ENTER 360)390 shot again.ppm\n490 shot done.ppm\n500 quit\n"
+# Menu, Network (seven down), Sync Time Now (eight down).
+system clock
+system clockoff
+BMMAINFRAME_IP=192.0.2.1 run clock 60 "autoipl=0" "$(key $PAUSE 100)$(downs 7 110)$(key $ENTER 160)$(downs 8 170)210 shot unset.ppm\n$(key $ENTER 220)250 shot syncing.ppm\n350 shot set.ppm\n$(key $ENTER 360)390 shot again.ppm\n490 shot done.ppm\n500 quit\n"
 check_log clock "clock sync asked for" "Sync Time Now asks for the time"
 differ clock unset syncing
 differ clock syncing set
 differ clock set again
 same clock set done
 check_nolog clock "reboot requested" "nothing else is chosen"
-run clockoff 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 160)$(downs 8 170)$(key $ENTER 210)240 shot off.ppm\n250 quit\n"
+run clockoff 60 "autoipl=0" "$(key $PAUSE 100)$(downs 7 110)$(key $ENTER 160)$(downs 8 170)$(key $ENTER 210)240 shot off.ppm\n250 quit\n"
 check_nolog clockoff "clock sync asked for" "not without a network"
+}
 
+t_wi_fi_settings_chang() {
 echo "Wi-Fi settings changed in the menu keep the Wi-Fi key"
-# Menu, Network (nine down), Wi-Fi Country (four down): GB. wifi NAME PSK WHAT
+# Menu, Network (seven down), Wi-Fi Country (four down): GB. wifi NAME PSK WHAT
 wifi() {
-    mkdir -p "$OUT/$1"
+    system "$1"
     printf 'country=US\n\nnetwork={\n\tssid="Home"\n\tpsk=%s\n\tkey_mgmt=WPA-PSK\n}\n' "$2" > "$OUT/$1/wpa_supplicant.conf"
-    run "$1" 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 160)$(downs 4 170)$(key $ENTER 195)$(key 0x2a 200)$(key 0x2a 205)210 type GB\n$(key $ENTER 230)260 quit\n"
+    run "$1" 60 "autoipl=0" "$(key $PAUSE 100)$(downs 7 110)$(key $ENTER 160)$(downs 4 170)$(key $ENTER 195)$(key 0x2a 200)$(key 0x2a 205)210 type GB\n$(key $ENTER 230)260 quit\n"
     check_cfg "$1" wpa_supplicant.conf "^country=GB" "the country changed"
     if grep -qF "psk=$2" "$OUT/$1/wpa_supplicant.conf"; then
         pass "$1: $3"
@@ -282,55 +325,67 @@ wifi() {
 # As wpa_passphrase writes it, not in quotes.
 wifi wifikey 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "a key of 64 hex digits kept"
 wifi wifiquote '"pass"word1"' "a password with a quote in it kept"
+}
 
+t_web_ui_requests() {
 echo "Web UI requests"
-run reboot 60 "" '100 webui reboot\n160 quit\n'
+system reboot
+run reboot 60 "" '30 devices\n100 webui reboot\n160 quit\n'
 check_log reboot "reboot requested" "reboots"
-run notafile 60 "" '100 run ./x.txt\n160 quit\n'
-check_log notafile "is not a cartridge, disk or data pack" "a file it can't start"
+check_log reboot "190.*2311.*test\.2311" "the devices are listed"
+run devices 60 "" '30 devices\n40 quit\n'
+check_nolog devices "^.*device .*2311" "and none with no system"
+system runcnf
+run runcnf 60 "autoipl=0" '100 run ./mainframe/test/test.cnf\n160 quit\n'
+check_cfg runcnf bmmainframe.cfg "^system=.*test\.cnf" "a configuration becomes the profile's system"
+run notafile 60 "" '100 run ./x.jcl\n160 quit\n'
+check_log notafile "mainframe isn't running" "a job with no mainframe"
 
 echo "The power key (Pi 400: Fn+F10) shuts down"
-run powerkey 60 "" "$(key $POWER 100)160 quit\n"
-check_log powerkey "Shutting down" "the power key"
+system powerkey
+run powerkey 60 "" "$(key $POWER 100)160 quit\\n"
+check_log powerkey "Shutting down|power off requested" "the power key"
 check_log powerkey "power off requested" "powers off"
+}
 
+t_usb_sticks() {
 echo "USB sticks"
 # The sticks are usb/, usb2/ and usb3/ here; the card's top folder lists
 # a folder for each stick plugged in ("USB:"), and a path in it is the
 # stick's (src/port/fswrap.c, usbsticks.c).
 mkdir -p "$OUT/usbsticks/usb"
-head -c 163840 /dev/zero > "$OUT/usbsticks/usb/game.dsk"
-BMADAM_USB=1 run usbsticks 60 "" '100 ls .\n101 stat ./USB:\n102 stat ./USB:/game.dsk\n103 ls ./USB:/\n104 stat ./USB2:\n300 usb 1 0\n360 ls .\n361 stat ./USB:\n400 quit\n'
+echo "//USB JOB" > "$OUT/usbsticks/usb/a.jcl"
+BMMAINFRAME_USB=1 run usbsticks 60 "" '100 ls .\n101 stat ./USB:\n102 stat ./USB:/a.jcl\n103 ls ./USB:/\n104 stat ./USB2:\n300 usb 1 0\n360 ls .\n361 stat ./USB:\n400 quit\n'
 check_log usbsticks "ls \\.:.* USB:" "the card's top folder lists USB:"
 check_log usbsticks "frame 101: stat \\./USB:: dir" "USB: is a folder"
-check_log usbsticks "stat \\./USB:/game\\.dsk: file" "and /USB:/game.dsk the stick's file"
-check_log usbsticks "ls \\./USB:/: game\\.dsk" "the stick's folder lists its files"
+check_log usbsticks "stat \\./USB:/a\\.jcl: file" "and /USB:/a.jcl the stick's file"
+check_log usbsticks "ls \\./USB:/: a\\.jcl" "the stick's folder lists its files"
 check_log usbsticks "stat \\./USB2:: missing" "no second stick, no USB2:"
 check_log usbsticks "frame 361: stat \\./USB:: missing" "the stick pulled out: USB: is gone"
-# The web UI starts a file on a stick by the stick's own path, "USB:/x.dsk";
-# it goes in as the card's folder for it, /USB:/x.dsk. Pulling the stick
-# out takes it out of the drive.
-mkdir -p "$OUT/usbstart/usb"
-head -c 163840 /dev/zero > "$OUT/usbstart/usb/game.dsk"
-BMADAM_USB=1 run usbstart 60 "" '300 run USB:/game.dsk\n400 usb 1 0\n500 quit\n' "${BMADAM_ROMS:-}"
-check_log usbstart "Web UI: starting /USB:/game\\.dsk" "the web UI starts a disk on a stick as /USB:/game.dsk"
-if [ -n "${BMADAM_ROMS:-}" ]; then
-    check_log usbstart "disk drive 1: /USB:/game\\.dsk" "in disk drive 1"
-    check_log usbstart "USB stick USB: removed: 1 disk" "pulling the stick out takes it out"
-fi
 
 echo "The shortest sound buffer (Pi 4 and 5)"
-BMADAM_SOUND_MIN_MS=40 run soundmin 60 "audio_buffer_ms=20" '100 quit\n'
+BMMAINFRAME_SOUND_MIN_MS=40 run soundmin 60 "audio_buffer_ms=20" '100 quit\n'
 check_log soundmin "sound buffer 20 ms is too short on this Pi; using 40 ms" "audio_buffer_ms=20 is raised to the board's 40 ms"
+}
 
+t_network_terminals() {
+echo "Network terminals"
+system tn3270
+(cd "$OUT/tn3270" && python3 "$HERE/tn3270_test.py" 3279 > client.txt 2>&1) &
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 run tn3270 60 "tn3270=1 tn3270_port=3279" '200 quit\n'
+wait $!
+check_log tn3270 "3270 terminals: 127.0.0.1:3279" "the port is open"
+}
+
+t_the_updater() {
 echo "The updater (tools/update/test/run_tests.py tests more of it)"
 # A card with version 0.0.1's files, one of them changed by the user, and a
 # zip with version 99.0.0's.
-mkdir -p "$OUT/update/disks" "$OUT/update-new/disks" "$OUT/update-old"
+mkdir -p "$OUT/update/jobs" "$OUT/update-new/jobs" "$OUT/update-old"
 echo "old kernel" > "$OUT/update/kernel_2712.img"
 echo "old readme" > "$OUT/update/README.txt"
 echo "disable_overscan=1" > "$OUT/update/config.txt"
-: > "$OUT/update/disks/a.dsk"
+: > "$OUT/update/jobs/a.jcl"
 : > "$OUT/update-history.txt"
 gen() { python3 "$ROOT/tools/update/gen_update_manifest.py" "$@" --history "$OUT/update-history.txt" > /dev/null; }
 cp "$OUT/update"/*.img "$OUT/update"/*.txt "$OUT/update-old/"
@@ -339,19 +394,18 @@ echo "gpu_mem=64" >> "$OUT/update/config.txt"
 echo "new kernel" > "$OUT/update-new/kernel_2712.img"
 echo "new readme" > "$OUT/update-new/README.txt"
 echo "disable_overscan=0" > "$OUT/update-new/config.txt"
-echo "disks go here" > "$OUT/update-new/disks/README.txt"
-gen package --stage "$OUT/update-new" --version v99.0.0 --out "$OUT/update/bmadam-update.zip"
+echo "jobs go here" > "$OUT/update-new/jobs/README.txt"
+gen package --stage "$OUT/update-new" --version v99.0.0 --out "$OUT/update/bmmainframe-update.zip"
 PGDN=0x4e
 # Not now (one up from the last row): the machine starts, nothing changes.
-run update 60 "" "100 shot list.ppm\n110 media 1 disks/a.dsk\n120 media-result\n125 profile create No\n130 profile-result\n135 profile list\n140 profile-result\n145 webui capture\n150 capture-result\n$(key $PGDN 160)170 shot end.ppm\n$(key $UP 175)$(key $ENTER 185)400 shot after.ppm\n401 quit\n"
-check_log update "update: /bmadam-update\.zip found" "a waiting update is found"
+run update 60 "" "100 shot list.ppm\n125 profile create No\n130 profile-result\n135 profile list\n140 profile-result\n145 webui capture\n150 capture-result\n$(key $PGDN 160)170 shot end.ppm\n$(key $UP 175)$(key $ENTER 185)400 shot after.ppm\n401 quit\n"
+check_log update "update: /bmmainframe-update\.zip found" "a waiting update is found"
 check_log update "view 640x480" "its screen"
-check_log update "media result: updating" "no disks from the web UI on it"
 check_log update "frame 130 profile result: 409" "nor new profiles"
 check_log update "frame 140 profile result: 200" "but their list"
 check_log update "screen capture result: failed" "nor screen captures"
-check_log update "BIOS \\(OS7\\.ROM\\) isn't in" "Not Now goes on to start the machine"
-if [ -e "$OUT/update/bmadam-update.zip" ]; then
+check_log update "There is no system" "Not Now goes on to start the machine"
+if [ -e "$OUT/update/bmmainframe-update.zip" ]; then
     pass "update: the zip stays for next time"
 else
     fail update "the zip has gone after Not Now"
@@ -362,237 +416,224 @@ run update 60 "" "$(key $PGDN 100)$(key $UP 110)$(key $UP 120)$(key $ENTER 130)1
 check_log update "[Rr]eboot" "then it reboots"
 check_cfg update kernel_2712.img "^new kernel" "the new kernel"
 check_cfg update README.txt "^new readme" "and files"
-check_cfg update disks/README.txt "disks go here" "and a new one"
+check_cfg update jobs/README.txt "jobs go here" "and a new one"
 check_cfg update config.txt "^gpu_mem=64" "a changed file is kept"
 check_cfg update backup/kernel/vdev/kernel_2712.img "^old kernel" "the old kernel is backed up"
-if [ -e "$OUT/update/bmadam-update.zip" ] || [ -e "$OUT/update/update_tmp" ]; then
+if [ -e "$OUT/update/bmmainframe-update.zip" ] || [ -e "$OUT/update/update_tmp" ]; then
     fail update "the zip or update_tmp is still there"
 else
     pass "update: the zip and its working files are gone"
 fi
+}
 
-# ---- With Coleco's ROMs -----------------------------------------------------------
-
-ROMS=${BMADAM_ROMS:-}
-MEDIA=${BMADAM_MEDIA:-}
-if [ -n "$ROMS" ]; then
-    echo "SmartWriter"
-    run writer 60 "" "300 shot before.ppm\n320 type hello adam\n400 shot typed.ppm\n$(hold 0x04 410 500)520 shot held.ppm\n521 quit\n" "$ROMS"
-    check_log writer "BMAdam: Coleco ADAM" "the ADAM starts"
-    check_log writer "view 568x480" "its picture and border, doubled"
-    differ writer before typed
-    differ writer typed held
-    # The repeating 'a': SmartWriter's line grows past what one key draws.
-    n1=$(count writer typed 255 255 255)
-    n2=$(count writer held 255 255 255)
-    if [ "$n2" -gt $((n1 + 200)) ]; then
-        pass "writer: a held key repeats"
-    else
-        fail writer "a held key didn't repeat ($n1 -> $n2 white pixels)"
-    fi
-
-    echo "Screen captures (Shift+F12, and the web UI's)"
-    # capture FRAME: Shift+F12.
-    capture() { printf '%d key 0xe1 1\\n' "$1"; key $F12 $(($1 + 10)); printf '%d key 0xe1 0\\n' $(($1 + 14)); }
-    mkdir -p "$OUT/capture/screencaptures" "$OUT/capture/disks"
-    echo other > "$OUT/capture/screencaptures/000007-other-game.png"
-    head -c 163840 /dev/zero > "$OUT/capture/disks/My Game (1).dsk"
-    run capture 60 "" "300 shot clean.ppm\n310 key 0xe1 1\n320 key $F12 1\n322 key $F12 0\n324 key 0xe1 0\n335 shot saved.ppm\n600 shot after.ppm\n$(capture 610)650 media 1 ./disks/My Game (1).dsk\n655 media-result\n700 webui capture\n700 capture-result\n700 webui capture\n705 capture-result\n$(key $F12 720)740 shot menu.ppm\n741 webui capture\n746 capture-result\n760 shot menu2.ppm\n$(key $ESC 770)800 quit\n" "$ROMS"
-    check_log capture "Screen capture saved: .*/screencaptures/000008-adam\.png" "numbered after the highest there"
-    check_log capture "Screen capture saved: .*/screencaptures/000009-adam\.png" "the next one"
-    check_log capture "screen capture result: pending" "the web UI waits for the file"
-    check_log capture "screen capture request: busy" "one web UI request at a time"
-    check_log capture "screen capture result: 000010-my-game-1\.png" "the web UI gets the name, with the disk's"
-    check_log capture "screen capture result: 000011-my-game-1\.png" "one while the menu is open"
-    same capture menu menu2
-    differ capture clean saved
-if python3 - "$OUT/capture" <<'PY'
-import struct, sys, zlib
-root = sys.argv[1]
-def png(path):
-    d = open(path, 'rb').read()
-    assert d[:8] == b'\x89PNG\r\n\x1a\n'
-    at, chunks = 8, {}
-    while at < len(d):
-        n, kind = struct.unpack('>I4s', d[at:at + 8])
-        body = d[at + 8:at + 8 + n]
-        assert struct.unpack('>I', d[at + 8 + n:at + 12 + n])[0] == zlib.crc32(kind + body)
-        chunks[kind] = body
-        at += 12 + n
-    assert kind == b'IEND'
-    w, h, bits, mode = struct.unpack('>IIBB', chunks[b'IHDR'][:10])
-    raw, pal = zlib.decompress(chunks[b'IDAT']), chunks[b'PLTE']
-    line = w // 2 + 1
-    assert (bits, mode, len(pal), len(raw)) == (4, 3, 48, h * line)
-    out = bytearray()
-    for y in range(h):
-        assert raw[y * line] == 0
-        for b in raw[y * line + 1:(y + 1) * line]:
-            out += pal[(b >> 4) * 3:(b >> 4) * 3 + 3] + pal[(b & 15) * 3:(b & 15) * 3 + 3]
-    return w, h, out
-_, size, _, frame = open(root + '/clean.ppm', 'rb').read().split(b'\n', 3)
-for name in ('000008-adam', '000009-adam'):
-    w, h, picture = png('%s/screencaptures/%s.png' % (root, name))
-    assert size == b'%d %d' % (w, h), (size, w, h)
-    # The display has 5, 6 and 5 bits of each colour.
-    masks = (0xf8, 0xfc, 0xf8)
-    assert all((a ^ b) & masks[i % 3] == 0 for i, (a, b) in enumerate(zip(picture, frame)))
-assert open(root + '/screencaptures/000007-other-game.png').read() == 'other\n'
-PY
-then
-    pass "capture: the PNGs are the ADAM's picture, without the message"
+t_tapes() {
+echo "Tapes"
+mkdir -p "$OUT/tapefile"
+if "$HERE/build/diskcache_test" > "$OUT/diskcache.txt" 2>&1; then
+    pass "the disks' tracks in memory are the ones on the disks"
 else
-    fail "capture" "wrong PNGs (see out/capture/screencaptures)"
+    fail diskcache "wrong (see out/diskcache.txt)"
 fi
-    mkdir -p "$OUT/capturefail"
-    touch "$OUT/capturefail/screencaptures"
-    run capturefail 60 "" '100 webui capture\n100 capture-result timeout\n110 webui capture\n120 capture-result\n130 quit\n' "$ROMS"
-    check_log capturefail "screen capture result: timed out" "the web UI can give up"
-    check_log capturefail "screen capture result: failed" "the web UI hears of a failure"
-    check_log capturefail "Screen capture: cannot open" "a failure is logged"
-
-    echo "Drives and the cartridge slot from the web UI"
-    mkdir -p "$OUT/webmedia"
-    for d in "Game a" "Game b" other; do head -c 163840 /dev/zero > "$OUT/webmedia/$d.dsk"; done
-    head -c 262144 /dev/zero > "$OUT/webmedia/tape.ddp"
-    head -c 8192 /dev/zero > "$OUT/webmedia/cart.rom"
-    LONG="Long Name of the Kind that TOSEC Gives - With (1984)(Coleco)(US)(Disk 1 of 2)[with a note after it].dsk"
-    cp "$OUT/webmedia/other.dsk" "$OUT/webmedia/$LONG"
-    echo "not a disk" > "$OUT/webmedia/broken.dsk"
-    echo text > "$OUT/webmedia/read.txt"
-    run webmedia 60 "" "300 slots\n300 media 1 Game a.dsk\n300 media 2 other.dsk\n300 media-result\n305 media-result\n306 slots\n310 media 1 Game b.dsk\n315 media-result\n316 slots\n320 media 1 broken.dsk\n325 media-result\n326 slots\n330 media 1 read.txt\n335 media-result\n336 media 3 SD:/Game b.dsk\n338 media-result\n339 slots\n340 media 3 ./Game b.dsk\n345 media-result\n346 slots\n350 media 2 other.dsk\n355 media-result\n360 media 2\n365 media-result\n366 slots\n$(key $F12 380)400 media 2 other.dsk\n420 media-result\n421 slots\n430 media 1 Game a.dsk\n430 media-result timeout\n440 slots\n450 media 5 tape.ddp\n455 media-result\n456 media 5 other.dsk\n458 media-result\n460 media 4 $LONG\n465 media-result\n466 slots\n470 quit\n" "$ROMS"
-    check_log webmedia "frame 300 slot 1: empty$" "the drives start empty"
-    check_log webmedia "media request: busy" "one change at a time"
-    check_log webmedia "media result: pending" "the web UI waits for it"
-    check_log webmedia "frame 306 slot 1: Game a\.dsk" "a disk goes in drive 1"
-    check_log webmedia "frame 316 slot 1: Game b\.dsk" "another takes its place"
-    check_log webmedia "media result: unreadable" "a file that isn't a disk is refused"
-    check_log webmedia "frame 326 slot 1: Game b\.dsk" "and the disk before stays in"
-    check_log webmedia "media result: wrong kind" "other types of file are refused"
-    # There is no SD: on the PC, so this one can't be read.
-    check_log webmedia "frame 339 slot 1: Game b\.dsk" "one that can't go in another drive stays where it was"
-    check_log webmedia "frame 346 slot 3: \./Game b\.dsk" "a disk goes in drive 3"
-    check_log webmedia "frame 346 slot 1: empty" "moved from drive 1"
-    check_log webmedia "frame 366 slot 2: empty" "drive 2 is ejected"
-    check_log webmedia "frame 421 slot 2: other\.dsk" "it closes the menu, and is done"
-    check_log webmedia "media result: timed out" "the web UI can give up"
-    check_log webmedia "frame 440 slot 1: empty" "and then nothing is changed"
-    check_log webmedia "frame 466 slot 5: tape\.ddp" "a data pack in the data drive, and no disk"
-    check_log webmedia "frame 466 slot 4: Long Name.*after it\]\.dsk" "a long name"
-    check_nolog webmedia "Web UI: (restart|starting)" "the ADAM isn't restarted"
-    check_cfg webmedia bmadam.cfg "^disk2=other\.dsk" "the settings keep the disks"
-    check_cfg webmedia bmadam.cfg "^disk4=Long Name.*after it\]\.dsk$" "and the long name, whole"
-    run webmedia 60 "" "100 slots\n100 media 6 cart.rom\n105 media-result\n106 slots\n110 media 6\n115 media-result\n116 slots\n120 quit\n" "$ROMS"
-    check_log webmedia "frame 106 slot 6: cart\.rom" "a cartridge goes in"
-    check_log webmedia "frame 116 slot 6: empty" "and comes out"
-    run webmediacv 60 "colecovision=1" "100 slots\n101 media 1 ../webmedia/other.dsk\n105 media-result\n106 media 6 ../webmedia/cart.rom\n110 media-result\n111 slots\n120 quit\n" "$ROMS"
-    check_log webmediacv "slot 1: empty \(off\)" "a ColecoVision has no drives"
-    check_log webmediacv "media result: no drive" "so no disk goes in"
-    check_log webmediacv "frame 111 slot 6: .*cart\.rom" "but a cartridge does"
-
-    echo "A profile's own machine and media"
-    run profiledisk 60 "" "100 profile create Disks\n105 profile-result\n110 media 1 ../webmedia/other.dsk\n120 media-result\n125 profile switch main\n130 profile-result\n140 slots\n150 profile switch disks\n155 profile-result\n165 slots\n170 profile list\n175 profile-result\n176 quit\n" "$ROMS"
-    check_log profiledisk "frame 140 slot 1: empty" "Main's drives are its own"
-    check_log profiledisk "frame 165 slot 1: .*other\.dsk" "a profile's disk is put back"
-    check_log profiledisk "\"drive\":\"Drive 1\",\"image\":\"other\.dsk\"" "and is in the list"
-    # A new machine starts its clock from 0 on a card that has run a while.
-    run newadam 60 "" "100 profile create One\n110 profile-result\n600 profile switch main\n610 profile-result\n900 quit\n" "$ROMS"
-    check_log newadam "frame 610 profile result: 200" "a new ADAM after ten seconds"
-    check_nolog newadam "audio underrun" "runs at full speed at once"
-
-    if [ -f "$MEDIA/cpm.dsk" ]; then
-        echo "CP/M from a disk, saving a file"
-        mkdir -p "$OUT/cpm/disks"
-        cp "$MEDIA/cpm.dsk" "$OUT/cpm/disks/cpm.dsk"
-        run cpm 60 "" "100 run ./disks/cpm.dsk\n900 text\n910 type save 1 test.com\n$(key $ENTER 1010)1300 text\n1301 quit\n" "$ROMS"
-        check_log cpm "disk drive 1: \\./disks/cpm\\.dsk \\(160 blocks\\)" "the disk in drive 1"
-        check_text cpm "A0>" "CP/M starts"
-        if cmp -s "$MEDIA/cpm.dsk" "$OUT/cpm/disks/cpm.dsk"; then
-            fail cpm "SAVE didn't write to the disk image"
-        else
-            pass "cpm: SAVE writes to the disk image"
-        fi
-    fi
-    if [ -f "$MEDIA/cpm.dsk" ]; then
-        echo "FujiNet (Bus over IP): CP/M from a stand-in FujiNet's disk"
-        # No disk in BMAdam's drives: fake_fujinet.py connects as
-        # FujiNet-PC does and serves cpm.dsk as its D1, and the ADAM
-        # starts from it and saves a file on it.
-        mkdir -p "$OUT/fujinet"
-        cp "$MEDIA/cpm.dsk" "$OUT/fujinet/fujinet.dsk"
-        FNPORT=29997
-        python3 "$HERE/fake_fujinet.py" $FNPORT "$OUT/fujinet/fujinet.dsk" 60 > "$OUT/fujinet/fake.log" 2>&1 &
-        FAKE=$!
-        run fujinet 60 "fujinet=1 fujinet_port=$FNPORT" "1200 text\n1210 type save 1 x.com\n$(key $ENTER 1300)1700 quit\n" "$ROMS"
-        wait $FAKE
-        check_log fujinet "BMAdam: FujiNet connected" "FujiNet connects"
-        check_text fujinet "A0>" "CP/M starts from FujiNet's disk"
-        if grep -q "[1-9][0-9]* writes" "$OUT/fujinet/fake.log"; then
-            pass "fujinet: SAVE writes to FujiNet's disk"
-        else
-            fail fujinet "SAVE wrote nothing to FujiNet's disk (see out/fujinet/fake.log)"
-        fi
-    fi
-    if [ -f "$MEDIA/buck.ddp" ]; then
-        echo "A data pack"
-        mkdir -p "$OUT/datapack/datapacks"
-        cp "$MEDIA/buck.ddp" "$OUT/datapack/datapacks/"
-        run datapack 60 "" "100 run ./datapacks/buck.ddp\n1500 text\n1501 quit\n" "$ROMS"
-        check_log datapack "data drive 1: \\./datapacks/buck\\.ddp \\(256 blocks\\)" "the data pack in the data drive"
-        check_text datapack "PRESS KEYPAD BUTTON" "Buck Rogers loads from it"
-    fi
-    if [ -f "$MEDIA/dk.bin" ]; then
-        echo "A cartridge"
-        for m in adam cv; do
-            mkdir -p "$OUT/cart-$m/cartridges"
-            cp "$MEDIA/dk.bin" "$OUT/cart-$m/cartridges/"
-            cv=0
-            [ $m = cv ] && cv=1
-            # The numeric keypad's 1 on the ColecoVision; on the ADAM (a
-            # cartridge after its game reset), the main keyboard's 1.
-            k=$KP1 what="the numeric keypad's 1"
-            [ $m = adam ] && k=$ROW1 what="the keyboard's 1"
-            run cart-$m 60 "colecovision=$cv" "100 run ./cartridges/dk.bin\n1000 text\n$(hold $k 1010 1030)1300 shot game.ppm\n1301 text\n1302 audio\n1303 quit\n" "$ROMS"
-            check_text cart-$m "1 = SKILL 1/ONE PLAYER" "Donkey Kong starts ($m)"
-            if sed -n '/frame 1301: screen:$/,/end of screen/p' "$OUT/cart-$m/log.txt" | grep -q SKILL; then
-                fail cart-$m "$what didn't start the game"
-            else
-                pass "cart-$m: $what starts the game"
-            fi
-            sound_made cart-$m
-        done
-    fi
-    if [ -f "$MEDIA/megacart.rom" ]; then
-        echo "A MegaCart"
-        mkdir -p "$OUT/megacart/cartridges"
-        cp "$MEDIA/megacart.rom" "$OUT/megacart/cartridges/"
-        # On a ColecoVision and on an ADAM, with the Super Game Module (the
-        # default), which Adventure Island needs; without it, it says so.
-        for m in cv adam; do
-            mkdir -p "$OUT/megacart-$m/cartridges"
-            cp "$MEDIA/megacart.rom" "$OUT/megacart-$m/cartridges/"
-            cv=0
-            [ $m = cv ] && cv=1
-            run megacart-$m 60 "colecovision=$cv" "100 run ./cartridges/megacart.rom\n900 shot a.ppm\n901 quit\n" "$ROMS"
-            check_log megacart-$m "K, MegaCart\\)" "taken as a MegaCart ($m)"
-            n=$(count megacart-$m a 0 0 0)
-            if [ "$n" -lt 250000 ]; then
-                pass "megacart-$m: it draws its screen"
-            else
-                fail megacart-$m "the screen stays black"
-            fi
-        done
-        mkdir -p "$OUT/nosgm/cartridges"
-        cp "$MEDIA/megacart.rom" "$OUT/nosgm/cartridges/"
-        run nosgm 60 "sgm=0" "100 run ./cartridges/megacart.rom\n900 shot a.ppm\n901 quit\n" "$ROMS"
-        if cmp -s "$OUT/nosgm/a.ppm" "$OUT/megacart-adam/a.ppm"; then
-            fail nosgm "the same screen without the Super Game Module"
-        else
-            pass "nosgm: without the Super Game Module it shows something else"
-        fi
-    fi
+if "$HERE/build/tapefile_test" "$OUT/tapefile" > "$OUT/tapefile/log.txt" 2>&1; then
+    pass "tapefile: writing .aws and .het, reading both ways"
 else
-    echo "(Set BMADAM_ROMS to a folder with the ADAM's ROMs to test the ADAM itself.)"
+    fail tapefile "$(head -1 "$OUT/tapefile/log.txt")"
+fi
+# The web UI puts one on the drive; the menu (Tape Drives, one down; with one
+# drive that is its menu) makes a new one there, and takes it off.
+system tapes
+sed -i.old '/3420/d' "$OUT/tapes/mainframe/test/test.cnf"
+printf '0180 3420 tapes/gone.het\n' >> "$OUT/tapes/mainframe/test/test.cnf"
+"$HERE/build/tapefile_test" -m "$OUT/tapes/mine.aws" MINE01
+echo "no tape" > "$OUT/tapes/bad.het"
+run tapes 60 "" "30 wait TEST DISK\n+5 run ./mine.aws\n+5 devices\n+5 run ./bad.het\n+5 tape 180 -\n+5 run ./bad.het\n$(key $PAUSE 100)$(key $DOWN 110)$(key $ENTER 120)135 shot empty.ppm\n$(key $DOWN 140)$(key $ENTER 150)160 type BMMF01\n$(key $ENTER 220)250 shot new.ppm\n251 devices\n$(downs 2 255)$(key $ENTER 270)$(key $ENTER 285)310 devices\n315 quit\n"
+check_log tapes "180 has no tape.*file not found" "a tape that is missing leaves an empty drive"
+check_log tapes "On tape drive 180: mine\.aws \(read only\)" "the web UI mounts a tape, without a write ring"
+check_log tapes "bad\.het: there is no empty tape drive" "one tape for a drive"
+check_log tapes "bad\.het: not a tape" "not a file that isn't a tape"
+check_log tapes "On tape drive 180: BMMF01\.het \(can be written\)" "the menu makes a new tape"
+check_log tapes "tape drive 180 unloaded" "and takes it off"
+if [ "$("$HERE/build/tapefile_test" -v "$OUT/tapes/tapes/BMMF01.het")" = BMMF01 ]; then
+    pass "tapes: it has its label"
+else
+    fail tapes "the new tape has no label"
+fi
+}
+
+t_typewriter() {
+echo "The typewriter, a card reader and a blank disk (make_test_cards.py)"
+mkdir -p "$OUT/typewriter"
+python3 "$HERE/make_test_cards.py" "$OUT/typewriter/mainframe/cards"
+# Down to Mainframe, and there to Devices, the third of which is the disk.
+run typewriter 60 "ipl=00C" "30 wait TYPE SOMETHING\n$(key $PAUSE 60)$(downs 2 80)$(key $ENTER 100)$(downs 6 120)$(key $ENTER 160)$(downs 2 180)200 shot devices.ppm\n$(key $ENTER 210)$(key $UP 225)$(key $ENTER 240)260 type test01\n$(key $ENTER 320)480 shot made.ppm\n890 shot done.ppm\n$(key $ENTER 900)920 devices\n$(key $ESC 930)$(key $ESC 950)$(key $ESC 970)$(key $ESC 990)1020 type Hello typewriter\\\\n\n+90 wait YOU TYPED Hello typewriter\n+5 text\n+1 shot typed.ppm\n+5 quit\n"
+check_log typewriter "00C.*1442.*ipl.cards" "a 1442 has the cards of the configuration"
+check_log typewriter "YOU TYPED Hello typewriter" "a program from it writes on the typewriter and reads"
+check_log typewriter "stopped, PSW 00020000 0000ABCD" "and ends"
+check_log typewriter "device 150 2314 new\.2314$" "a blank disk is online while the program runs"
+# As Hercules's dasdinit made it, but for the serial number of the drive and the owner.
+if [ "$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \
+        "$OUT/typewriter/mainframe/cards/dasd/new.2314" 2>/dev/null)" = \
+     8a2ef55244973a08ca052f97267f0eaa8d27d1e833258b2f5caf76d936ae45ca ]; then
+    pass "typewriter: the blank disk is right"
+else
+    fail typewriter "the blank disk is wrong or missing"
+fi
+}
+
+t_configurations() {
+echo "Hercules's way of writing configurations"
+system config
+mkdir -p "$OUT/config/mainframe/test/conf"
+mv "$OUT/config/mainframe/test/test.cnf" "$OUT/config/mainframe/test/conf/test.cnf"
+printf 'INCLUDE conf/${MORE:=another}.cnf\n000C 3505 3505 sockdev ascii trunc eof\n0388 ${KIND:=3390} dasd/none.3390\n' >> "$OUT/config/mainframe/test/conf/test.cnf"
+printf '0380 3380 dasd/none.3380\n000F 1403 prt/new.txt\n' > "$OUT/config/mainframe/test/conf/another.cnf"
+run config 60 "" "30 wait TEST DISK\\n+5 devices\\n+5 quit\\n"
+check_log config "conf/test\\.cnf, 1 MB" "the system's file is found, not one that it includes"
+check_log config "380.*3380.*file not found" "INCLUDE, and a 3380"
+check_log config "388.*3390.*file not found" "variables, and a 3390"
+if [ -e "$OUT/config/mainframe/test/prt/new.txt" ]; then
+    pass "config: a printer's folder is made"
+else
+    fail config "a printer's folder isn't made"
+fi
+run config 60 "system=test" "30 wait TEST DISK\\n+5 quit\\n"
+check_log config "conf/test\\.cnf, 1 MB" "system= with the folder's name"
+}
+
+# tape_job NAME: tape.jcl ran there, and its tape is right
+tape_job() {
+    if grep -aqs "HELLO FROM A TAPE" "$OUT/$1"/discard/prt*; then
+        pass "$1: a file read back from a tape"
+    else
+        fail "$1" "what was written on a tape isn't printed"
+    fi
+    if "$HERE/build/tapefile_test" -d "$OUT/$1/tape.het" > "$OUT/$1/tape.txt" \
+        && [ "$(grep -c mark "$OUT/$1/tape.txt")" -ge 6 ]; then
+        pass "$1: the tape has two files, with their labels"
+    else
+        fail "$1" "the tape is wrong (out/$1/tape.txt)"
+    fi
+}
+
+for t in t_no_system t_a_disk_to_ipl t_typewriter t_configurations t_tapes t_sound_at_44_1_and_48 t_menu t_settings_are_saved t_profiles t_the_clock_and_sync_t t_wi_fi_settings_chang t_web_ui_requests t_usb_sticks t_network_terminals t_the_updater; do
+    group $t
+done
+wait
+
+if [ -n "${BMMAINFRAME_TK5:-}" ]; then
+    mkdir -p "$OUT/tk5/mainframe" "$OUT/tk5/jobs" "$OUT/tk5/discard"
+    ln -sfn "$(cd "$BMMAINFRAME_TK5" && pwd)" "$OUT/tk5/mainframe/tk5"
+    cp "$HERE/tk5.jcl" "$OUT/tk5/jobs/"
+    # The tape job, by a user who may use TK5.
+    sed 's|^//BMMFTAPE JOB .*|//BMMFTAPE JOB (1),TEST,CLASS=A,MSGCLASS=A,USER=HERC01,\
+// PASSWORD=CUL8TR|' "$HERE/tape.jcl" > "$OUT/tk5/jobs/tape.jcl"
+    # It is shut down as the menu does it.
+    BMMAINFRAME_DISCARD=$OUT/tk5/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5 60 "tn3270=0" "0 wait IEA101A\\n+5 type \\\\n\\n+3700 run ./jobs/tk5.jcl\\n+5 tape 480 tape.het 1 BMMF01\\n+200 run ./jobs/tape.jcl\\n+2345 shutdown\\n+3400 text\\n+3400 text\\n+3400 text\\n+1 quit\\n" &
+    TK5=$!
+fi
+for t in $GROUPS_RUN; do
+    cat "$OUT/$t.txt"
+    FAILED=$((FAILED + $(grep -c "^FAIL" "$OUT/$t.txt")))
+done
+
+if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
+    echo "MVS 3.8j ($BMMAINFRAME_SYSTEM)"
+    user=${BMMAINFRAME_USER:-hmvs01}
+    boot="0 wait IEA101A\\n+5 type \\\\n\\n+5 wait IFB010D\\n+5 type r 0,u\\\\n\\n+5 wait HASP426\\n+5 type r 1,noreq\\\\n\\n+5 wait HASP099\\n"
+    # mvs NAME CMDLINE SCRIPT: with the disks unchanged
+    mvs() {
+        mkdir -p "$OUT/$1/mainframe" "$OUT/$1/jobs" "$OUT/$1/discard"
+        ln -sfn "$(cd "$BMMAINFRAME_SYSTEM" && pwd)" "$OUT/$1/mainframe/mvs"
+        cp "$HERE/test.jcl" "$HERE/tape.jcl" "$OUT/$1/jobs/"
+        BMMAINFRAME_DISCARD=$OUT/$1/discard BMMAINFRAME_SIM_DATE=1798277777 run "$1" 60 "$2" "$3"
+    }
+    mvs mvsjob "tn3270=0" "${boot}+5 run ./jobs/test.jcl\\n+5 wait HASP395 BMMFTEST\\n+400 text\\n+5 quit\\n" &
+    # Tapes, the 3211 (this system's second printer), and shutting down from
+    # the menu, which ends with the Pi off.
+    mvs mvstape "tn3270=0" "${boot}+5 tape 100 tape.het 1 BMMF01\\n+60 type \$p prt1\\\\n\\n+60 type \$t prt2,q=a\\\\n\\n+60 run ./jobs/tape.jcl\\n+5 wait HASP395 BMMFTAPE\\n+300 shutdown off\\n+3000 text\\n+1 quit\\n" &
+    # In a time zone 8 hours behind UTC, as timezone=-480 sets it.
+    TZ=UTC+8:00 mvs mvstso "tn3270=0" "${boot}+5 type s net\\\\n\\n+5 wait IST020I\\n+30 key 0xe0 1\\n+1 key 0x3b 1\\n+1 key 0x3b 0\\n+1 key 0xe0 0\\n+5 wait Logon\\n+5 type logon $user\\\\n\\n+5 wait READY\\n+5 type time\\\\n\\n+120 text\\n+5 type logoff\\\\n\\n+300 text\\n+1 quit\\n" &
+    # A terminal on the network logs on. (403, the first that isn't on the
+    # screen, is inactive in this MVS until the operator activates it.)
+    BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 mvs mvsnet "tn3270=1 tn3270_port=3278" "${boot}+5 type s net\\\\n\\n+5 wait IST020I\\n+60 type v net,act,id=cuu403\\\\n\\n+1500 text\\n+1 quit\\n" &
+    python3 "$HERE/tn3270_test.py" 3278 Logon "=logon $user" READY =time READY =logoff Logon > "$OUT/tn3270-mvs.txt" 2>&1 &
+    client=$!
+    # The operator activates it before anyone connects; a session whose
+    # connection is lost isn't given to the next one, and can be taken up again.
+    BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 mvs mvslate "tn3270=1 tn3270_port=3277" "${boot}+5 type s net\\\\n\\n+5 wait TCAS IS INIT\\n+60 type v net,act,id=cuu403\\\\n\\n+300 ls SYSTEM-IS-UP\\n+2700 text\\n+1 quit\\n" &
+    (
+        for i in $(seq 500); do
+            grep -qs "SYSTEM-IS-UP" "$OUT/mvslate/log.txt" && break
+            sleep 0.1
+        done
+        python3 "$HERE/tn3270_test.py" 3277 @enter Logon "=logon $user" READY &&
+        python3 "$HERE/tn3270_test.py" 3277 @enter Logon "=logon $user reconnect" SUCCESSFUL = READY =time READY =logoff Logon
+    ) > "$OUT/tn3270-late.txt" 2>&1 &
+    late=$!
+    if wait $late; then
+        pass "mvslate: connecting once the system is up, and again after a lost connection"
+    else
+        fail mvslate "connecting once the system is up (see out/tn3270-late.txt)"
+    fi
+    if wait $client; then
+        pass "mvsnet: TSO over the network"
+    else
+        fail mvsnet "TSO over the network (see out/tn3270-mvs.txt)"
+    fi
+    wait
+    check_log mvsjob "HASP395 BMMFTEST ENDED" "a job runs"
+    if grep -rqs "HELLO FROM BMMAINFRAME" "$OUT/mvsjob/discard"; then
+        pass "mvsjob: and prints"
+    else
+        fail mvsjob "its output isn't on a printer (out/mvsjob/discard)"
+    fi
+    tape_job mvstape
+    check_log mvstape "Off tape drive 100" "the system unloads the tape"
+    if grep -aqs "HELLO FROM A TAPE" "$OUT/mvstape/discard/prt00f.txt"; then
+        pass "mvstape: printed on the 3211"
+    else
+        fail mvstape "the 3211 doesn't print"
+    fi
+    check_log mvstape "the system is shut down" "shutting down"
+    check_log mvstape "power off requested" "and then the Pi"
+    check_log mvstso "READY" "TSO from the screen"
+    # 9:36 in UTC, 1:36 there, and this system takes off 5 hours of its own.
+    check_log mvstso "TIME-08:3.*PM.*DECEMBER 25" "and its commands, and the time is local time"
+else
+    echo "(Set BMMAINFRAME_SYSTEM to a folder with MVS 3.8j to test it too.)"
+fi
+
+if [ -n "${BMMAINFRAME_TK5:-}" ]; then
+    echo "TK5 ($BMMAINFRAME_TK5)"
+    wait $TK5 2>/dev/null     # or it has been waited for already
+    for step in "GEN .*RC= 0000" "ASM .*RC= 0000" "IDC .*RC= 0000" "HERC .*RC= 0000" "FTPD  *IS PURGED" "READER1  IS DRAINED"; do
+        if grep -aEq "$step" "$OUT/tk5/discard/hardcopy.log"; then
+            pass "tk5: $step"
+        else
+            fail tk5 "$step (not in out/tk5/discard/hardcopy.log)"
+        fi
+    done
+    if grep -aqs "HELLO FROM BMMAINFRAME" "$OUT"/tk5/discard/prt*; then
+        pass "tk5: the job prints"
+    else
+        fail tk5 "the job doesn't print"
+    fi
+    tape_job tk5
+    for step in ONE TWO THREE FOUR; do
+        if grep -aEq "BMMFTAPE +$step .*RC= 0000" "$OUT/tk5/discard/hardcopy.log"; then
+            pass "tk5: tape step $step"
+        else
+            fail tk5 "tape step $step"
+        fi
+    done
+    # But for "read device characteristics", which IEBCOPY does without.
+    if grep -a "IEA000I [0-9A-F]*,CMD" "$OUT/tk5/discard/hardcopy.log" | grep -vq "CMD,64"; then
+        fail tk5 "a disk command is refused (out/tk5/discard/hardcopy.log)"
+    else
+        pass "tk5: no disk command is refused"
+    fi
+    check_log tk5 "Hercules, not done: DEVLIST" "a command for Hercules"
+    check_log tk5 "stopped, PSW 000A0000 00000CCC" "shutting down"
 fi
 
 echo

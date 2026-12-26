@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/update/update_plan.c: BMA800XL's
 // kernels and the Pi 4 and Pi 5 boot files.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 
 #include "update_plan.h"
@@ -187,7 +187,7 @@ static int grow_out(void *ctx, const uint8_t *data, unsigned len) {
 
 // Loads the zip's manifest, then the card's copy of the installed one (which
 // lets a downgrade recognise the newer release's files).
-// Reads the card's /bmadam-manifest.txt into m. Returns 0 on success.
+// Reads the card's /bmmainframe-manifest.txt into m. Returns 0 on success.
 static int load_card_manifest(um_manifest *m, int primary, char *err,
                               unsigned errlen) {
   sd_file *f = sd_open("/" UM_NAME, 0);
@@ -284,7 +284,7 @@ static int identify_release(uz_zip *z, um_manifest *m, char *err,
   }
   if (found == NULL) {
     snprintf(err, errlen,
-             "It has no " UM_NAME " and doesn't match any BMAdam release "
+             "It has no " UM_NAME " and doesn't match any BMMainframe release "
              "this card knows.");
     return -1;
   }

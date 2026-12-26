@@ -1,9 +1,9 @@
 //
 // profiles.js
 //
-// This file is part of BMAdam. See LICENSE for licensing details.
+// This file is part of BMMainframe. See LICENSE for licensing details.
 //
-// The Profiles page: more than one ADAM or ColecoVision on the card (src/port/profiles.c).
+// The Profiles page: more than one mainframe on the card (src/port/profiles.c).
 // Changing profile starts the machine again; the Pi goes on running.
 //
 
@@ -41,7 +41,7 @@ function card(p, running) {
     el.append(note);
   }
   const rows = document.createElement("dl");
-  for (const [k, v] of [["Machine", p.machine], ...p.media.map((m) => [m.drive, m.image])]) {
+  for (const [k, v] of [["System", p.machine], ...p.media.map((m) => [m.drive, m.image])]) {
     const dt = document.createElement("dt");
     dt.textContent = k;
     const dd = document.createElement("dd");
@@ -88,7 +88,7 @@ async function change(doing, done, call) {
 }
 
 function switchTo(p) {
-  if (!confirm("Switch to “" + p.name + "”?\n\nThe machine starts again: what is in its memory is lost.")) return;
+  if (!confirm("Switch to “" + p.name + "”?\n\nThe mainframe is switched off, and on with the other system. Shut this one down first.")) return;
   change("Switching to " + p.name + "…", "Now running as " + p.name + ".", async () => {
     await api.switchProfile(p.id);
     await loadMachine();  // its name in the other pages
@@ -109,7 +109,7 @@ function rename(p) {
 }
 
 function remove(p) {
-  if (!confirm("Delete the profile “" + p.name + "”?\n\nIts settings are lost; cartridges and disks are kept.")) return;
+  if (!confirm("Delete the profile “" + p.name + "”?\n\nIts settings are lost; the system's files are kept.")) return;
   change("Deleting " + p.name + "…", "Deleted " + p.name + ".", () => api.deleteProfile(p.id));
 }
 

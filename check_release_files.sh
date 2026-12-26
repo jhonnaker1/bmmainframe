@@ -22,7 +22,7 @@
 # release files, and --release, which also refuses a kernel built with
 # uncommitted changes.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 #
 # Checks that a staged SD card (build_sdcard.sh's build/sdcard by default)
 # has everything a release needs, as BMC64's check_release_files.sh does.
@@ -35,11 +35,8 @@
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
 
 # The kernels, one per board. A release has them all; a card built for one
-# board (build_sdcard.sh pi3) needs only one.
+# board (build_sdcard.sh pi5) needs only one.
 KERNELS=(
-    "kernel.img"        # Pi Zero, Zero W
-    "kernel7.img"       # Pi 2
-    "kernel8-32.img"    # Pi 3, Pi Zero 2 W
     "kernel8-rpi4.img"  # Pi 4 B, Pi 400 (64-bit)
     "kernel_2712.img"   # Pi 5, Pi 500, Pi 500+ (64-bit)
 )
@@ -69,9 +66,6 @@ PI5_FILES=(
 # Files that must be there and not empty.
 REQUIRED_FILES=(
     # Raspberry Pi firmware
-    "bootcode.bin"
-    "start.elf"
-    "fixup.dat"
     "config.txt"
     "cmdline.txt"
 
@@ -79,7 +73,8 @@ REQUIRED_FILES=(
     "LICENSE.txt"
     "README.txt"
     "licenses/README.txt"
-    "licenses/adamcore.txt"
+    "licenses/sims.txt"
+    "licenses/x3270.txt"
     "licenses/Apache-2.0.txt"
     "licenses/crt-pi.txt"
     "licenses/GPL-2.0.txt"
@@ -115,10 +110,9 @@ REQUIRED_FILES=(
     "firmware/LICENCE.synaptics"
 
     # User folders: the READMEs keep them in zip files
-    "roms/README.txt"
-    "disks/README.txt"
-    "datapacks/README.txt"
-    "cartridges/README.txt"
+    "mainframe/README.txt"
+    "jobs/README.txt"
+    "tapes/README.txt"
 )
 
 RELEASE=0
@@ -140,7 +134,7 @@ RELEASE_DIRECTORY=${RELEASE_DIRECTORY%/}
 # The updater's manifest when the updater is built in (updater.cfg).
 if [ "$(python3 "$SRC_DIR/tools/update/updater_cfg.py" kernel)" = "yes" ]
 then
-    REQUIRED_FILES+=("bmadam-manifest.txt")
+    REQUIRED_FILES+=("bmmainframe-manifest.txt")
 fi
 
 if [ ! -d "$RELEASE_DIRECTORY" ]
@@ -166,7 +160,7 @@ done
 
 # The user's own settings and profiles never go in a release (the updater
 # would replace them).
-for user_file in bmadam.cfg wpa_supplicant.conf profiles
+for user_file in bmmainframe.cfg wpa_supplicant.conf profiles
 do
     if [ -e "$RELEASE_DIRECTORY/$user_file" ]
     then
@@ -200,7 +194,7 @@ done
 
 # The kernels must be this version (and for a release, built from committed
 # files).
-version="BMAdam $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
+version="BMMainframe $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
 kernels_found=0
 for kernel in "${KERNELS[@]}"
 do
@@ -220,7 +214,7 @@ do
         echo "$kernel is not \"$version ...\": rebuild it"
         problems=1
     fi
-    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMAdam [^ ]+ \([0-9a-f]+-dirty," "$path"
+    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMMainframe [^ ]+ \([0-9a-f]+-dirty," "$path"
     then
         echo "$kernel was built with uncommitted changes (-dirty)"
         problems=1

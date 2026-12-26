@@ -1,17 +1,16 @@
 /*
- * osd.h - BMAdam's on-screen display: menus, file browser, text entry.
+ * osd.h - BMMainframe's on-screen display: menus, file browser, text entry.
  *
- * adamcore has no menus, so BMAdam draws its own (everything about the
- * emulated machine, and BMAdam's settings), straight into the display's
- * frame buffer, in the colours of SmartWriter's screen. While the display
- * is open the emulation is paused.
+ * Everything about the mainframe, and BMMainframe's settings, drawn straight into
+ * the display's frame buffer in a green terminal's colours. The mainframe runs
+ * on while the display is open.
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
-#ifndef BMADAM_OSD_H_
-#define BMADAM_OSD_H_
+#ifndef BMMAINFRAME_OSD_H_
+#define BMMAINFRAME_OSD_H_
 
 #include <stddef.h>
 #include <stdint.h>
@@ -55,7 +54,7 @@ struct osd_item {
 	int id;             /* returned when chosen */
 };
 
-/* Opens the display (pauses video output of the emulator) and closes it. */
+/* Opens the display (in place of the terminal) and closes it. */
 void osd_open(void);
 void osd_close(void);
 int osd_is_open(void);
@@ -106,16 +105,8 @@ void osd_notify(const char *text);
 /* Returns TRUE if it drew (or has just stopped drawing) over the picture. */
 int osd_draw_notification(uint16_t *fb, int pitch_px, int w, int h);
 
-/* The lines at the bottom of the picture the notification and the disk
-   activity line are drawn in. */
-#define OSD_OVERLAY_LINES 28
-
-/* The disk activity line (see platform.c), drawn on the picture. */
-void osd_draw_disk_status(uint16_t *fb, int pitch_px, int w, int h,
-                          const char *text, int light, int error);
-
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* BMADAM_OSD_H_ */
+#endif /* BMMAINFRAME_OSD_H_ */

@@ -1,266 +1,267 @@
 /*
- * input.c - the keyboard, gamepads and joysticks into the ADAM or
- * ColecoVision, for BMAdam.
+ * input.c - the keyboard as a 3270 terminal's, for BMMainframe.
  *
- * Once a frame, the keys pressed since go to the ADAM's keyboard
- * (keymap.c), and its two hand controllers are set from what each is set
- * to (joy1= and joy2=):
+ * Once a frame, the keys pressed since go to the terminal shown:
  *
- *   USB gamepad 1 or 2    the D-pad or left stick, A the left button, B the
- *                         right; X 1 and Y 2 on the keypad, L '*' and R
- *                         '#', Start 1 (most games start with a keypad key)
- *   GPIO joystick 1 or 2  a joystick wired to the GPIO header (its fire
- *                         button the left one)
+ *   F1 to F12             PF1 to PF12; with Shift PF13 to PF24
+ *   Alt+1 to Alt+3        PA1 to PA3 (Page Up is PA1 as well, Page Down PA2)
+ *   Enter                 Enter; with Shift the 3270's New Line key
+ *   Alt+C, Scroll Lock    Clear
+ *   Esc                   Reset
+ *   End                   Erase EOF; with Ctrl or Shift Erase Input
+ *   Tab, Home, arrows, Insert, Delete, Backspace
  *
- * The PC's keyboard can be hand controller 1 instead of the ADAM's
- * keyboard: the arrow keys, Space or Left Ctrl the left button, Left Alt or
- * Left Shift the right one, the digits the keypad, '-' its '*' and '=' its
- * '#'. It is on a ColecoVision, which has no keyboard, and on an ADAM
- * running a cartridge (after its game reset); F11 switches otherwise. On
- * the ADAM's keyboard, the digits, '-' and '=' still press hand controller
- * 1's keypad keys as well (the ADAM's Super Games ask for them), and the
- * numeric keypad is always its keypad (* and - '*', / and + '#').
+ * and these are BMMainframe's own:
  *
- * Shift+F12 takes a screen capture (screen_capture.c).
+ *   Pause, Ctrl+F12       the menu (F12 alone is PF12, unlike in the other BM
+ *                         emulators)
+ *   Ctrl+Shift+F12, Print Screen   a screen capture (screen_capture.c)
+ *   Ctrl+F1 to Ctrl+F6    which terminal is shown
  *
- * F12, the power key, a gamepad's Home button or Select and Start together
- * aren't the machine's: they ask for the menu (or to switch off), which
- * the main loop (platform.c) opens between frames.
+ * The keyboard is a US one. ^ types the mainframe's "not" sign, Alt+4 its
+ * cent sign.
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
- * Raspberry Pi. See LICENSE for licensing details.
+ * What is typed while the mainframe has the terminal (X and a clock on the
+ * status line) waits, and goes in when it is ready. After typing in the wrong
+ * place (X and a person) a real 3270 waits for Reset; here moving the cursor
+ * resets it too.
+ *
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
+ * the Raspberry Pi. See LICENSE for licensing details.
  */
 
 #include <stdio.h>
 #include <string.h>
 
 #include "../host.h"
-#include "adam_machine.h"
-#include "bmadam.h"
+#include "bmmainframe.h"
 #include "osd.h"
-#include "profiles.h"
 #include "screen_capture.h"
+#include "terminals.h"
 
-/* Past a quarter of the range a stick counts as a direction. */
-#define STICK_LOW  (32768 - 8192)
-#define STICK_HIGH (32768 + 8192)
+#define REPEAT_DELAY 0.40
+#define REPEAT_RATE  0.05
 
-static const char *const source_names[JOY_SOURCES] = {
-	"None", "USB Gamepad 1", "USB Gamepad 2", "GPIO Joystick 1", "GPIO Joystick 2"
+/* What a key does to the terminal. */
+enum { DO_NOTHING, DO_TYPE, DO_PRESS, DO_SEND };
+struct action {
+	uint8_t kind, value;
 };
-static const char *const source_values[JOY_SOURCES] = {
-	"none", "pad1", "pad2", "gpio1", "gpio2"
-};
 
-static int sources[2] = {-1, -1};
-static int keyboard_controller = -1;
+/* ---- What a key is -------------------------------------------------------------- */
 
-const char *bmadam_joystick_source_name(int source)
+#define MOD_CTRL  0x11
+#define MOD_SHIFT 0x22
+#define MOD_ALT   0x44
+
+/* The character a key types (US layout), or 0. */
+static int key_char(int usage, int shift)
 {
-	return source >= 0 && source < JOY_SOURCES ? source_names[source] : "";
-}
-
-int bmadam_joystick_source(int n)
-{
-	if (n < 0 || n > 1)
-		return JOY_NONE;
-	if (sources[n] < 0) {
-		const char *value = bmadam_option(n ? "joy2" : "joy1", n ? "pad2" : "pad1");
-		int s;
-		sources[n] = n ? JOY_PAD2 : JOY_PAD1;
-		for (s = 0; s < JOY_SOURCES; s++)
-			if (strcmp(value, source_values[s]) == 0)
-				sources[n] = s;
+	static const char normal[] = "1234567890\n\033\b\t -=[]\\#;'`,./";
+	static const char shifted[] = "!@#$%^&*()\n\033\b\t _+{}|~:\"~<>?";
+	static const char keypad[] = "/*-+\n1234567890.";
+	int c = 0;
+	if (usage >= USAGE_A && usage <= USAGE_Z) {
+		c = (shift ? 'A' : 'a') + usage - USAGE_A;
+	} else if (usage >= USAGE_1 && usage <= USAGE_SLASH) {
+		c = (shift ? shifted : normal)[usage - USAGE_1];
+	} else if (usage >= USAGE_KP_DIVIDE && usage <= USAGE_KP_PERIOD) {
+		c = keypad[usage - USAGE_KP_DIVIDE];
 	}
-	return sources[n];
+	return c >= ' ' ? c : 0;
 }
 
-void bmadam_set_joystick_source(int n, int source)
+static struct action key_action(int usage, unsigned mods)
 {
-	if (n < 0 || n > 1 || source < 0 || source >= JOY_SOURCES)
-		return;
-	sources[n] = source;
-	bmadam_save_setting(n ? "joy2" : "joy1", source_values[source]);
+	int shift = (mods & MOD_SHIFT) != 0, c;
+	struct action a = {DO_NOTHING, 0};
+#define ACTION(k, v) ((struct action) {k, (uint8_t) (v)})
+	if (usage >= USAGE_F1 && usage <= USAGE_F12)
+		return ACTION(DO_SEND, t3270_pf(usage - USAGE_F1 + 1 + (shift ? 12 : 0)));
+	switch (usage) {
+	case USAGE_RETURN:
+		return shift ? ACTION(DO_PRESS, T3270_NEWLINE) : ACTION(DO_SEND, T3270_ENTER);
+	case USAGE_KP_ENTER: return ACTION(DO_SEND, T3270_ENTER);
+	case USAGE_SCROLL_LOCK: return ACTION(DO_SEND, T3270_CLEAR);
+	case USAGE_PAGEUP: return ACTION(DO_SEND, T3270_PA1);
+	case USAGE_PAGEDOWN: return ACTION(DO_SEND, T3270_PA2);
+	case USAGE_ESCAPE: return ACTION(DO_PRESS, T3270_RESET);
+	case USAGE_TAB: return ACTION(DO_PRESS, shift ? T3270_BACKTAB : T3270_TAB);
+	case USAGE_BACKSPACE: return ACTION(DO_PRESS, T3270_BACKSPACE);
+	case USAGE_DELETE: return ACTION(DO_PRESS, T3270_DELETE);
+	case USAGE_INSERT: return ACTION(DO_PRESS, T3270_INSERT);
+	case USAGE_HOME: return ACTION(DO_PRESS, T3270_HOME);
+	case USAGE_END:
+		return ACTION(DO_PRESS, shift || (mods & MOD_CTRL) ? T3270_ERASE_INPUT : T3270_ERASE_EOF);
+	case USAGE_UP: return ACTION(DO_PRESS, T3270_UP);
+	case USAGE_DOWN: return ACTION(DO_PRESS, T3270_DOWN);
+	case USAGE_LEFT: return ACTION(DO_PRESS, T3270_LEFT);
+	case USAGE_RIGHT: return ACTION(DO_PRESS, T3270_RIGHT);
+	}
+	if (mods & MOD_ALT) {
+		switch (usage) {
+		case USAGE_1: return ACTION(DO_SEND, T3270_PA1);
+		case USAGE_1 + 1: return ACTION(DO_SEND, T3270_PA2);
+		case USAGE_1 + 2: return ACTION(DO_SEND, T3270_PA3);
+		case USAGE_1 + 3: return ACTION(DO_TYPE, 0x4a);   /* cent */
+		case USAGE_A + 2: return ACTION(DO_SEND, T3270_CLEAR);
+		}
+		return a;
+	}
+	if (mods & MOD_CTRL)
+		return a;
+	c = key_char(usage, shift);
+	if (c == '^')
+		return ACTION(DO_TYPE, 0x5f);              /* not */
+	return c != 0 ? ACTION(DO_TYPE, t3270_from_ascii(c)) : a;
+#undef ACTION
 }
 
-int bmadam_keyboard_is_controller(void)
+/* ---- To the terminal ------------------------------------------------------------ */
+
+/* What waits until the terminal is ready. */
+#define WAITING 128
+static struct action waiting[SHOWN_TERMINALS][WAITING];
+static int waiting_n[SHOWN_TERMINALS];
+
+static void do_action(struct term3270 *t, struct action a)
 {
-	if (bmadam_colecovision() || adam_game_mode())
-		return TRUE;
-	if (keyboard_controller < 0)
-		keyboard_controller = bmadam_setting_on("keyboard_controller", FALSE);
-	return keyboard_controller;
+	int wrong = t->lock == T3270_LOCK_PROTECTED || t->lock == T3270_LOCK_FULL
+	            || t->lock == T3270_LOCK_NUMERIC;
+	switch (a.kind) {
+	case DO_TYPE: t3270_type(t, a.value); break;
+	case DO_PRESS:
+		if (wrong && a.value <= T3270_NEWLINE)
+			t3270_press(t, T3270_RESET);
+		t3270_press(t, (enum t3270_key) a.value);
+		break;
+	case DO_SEND: t3270_send_aid(t, a.value); break;
+	}
 }
 
-void bmadam_set_keyboard_controller(int on)
+static int busy(const struct term3270 *t)
 {
-	keyboard_controller = on != 0;
-	bmadam_save_setting("keyboard_controller", on ? "1" : "0");
-	bmadam_release_keys();
+	return t->lock == T3270_LOCK_WAIT || t->lock == T3270_LOCK_OFF;
 }
 
-void bmadam_reload_joysticks(void)
+/* What waited, as far as the terminal takes it. */
+static void send_waiting(void)
 {
 	int n;
-	sources[0] = sources[1] = keyboard_controller = -1;
-	for (n = 0; n < 2; n++) {
-		bmadam_joystick_source(n);
-		adam_controller(n, 0, -1);
+	for (n = 0; n < terminals_shown(); n++) {
+		struct term3270 *t = terminal(n);
+		int done = 0;
+		while (done < waiting_n[n] && !busy(t))
+			do_action(t, waiting[n][done++]);
+		waiting_n[n] -= done;
+		memmove(waiting[n], waiting[n] + done, (size_t) waiting_n[n] * sizeof waiting[n][0]);
 	}
 }
+
+static void act(struct action a)
+{
+	int n = bmmainframe_shown_terminal();
+	struct term3270 *t = terminal(n);
+	if (t == NULL || a.kind == DO_NOTHING)
+		return;
+	/* Reset gives up what was typed ahead, and unlocks the keyboard. */
+	if (a.kind == DO_PRESS && a.value == T3270_RESET)
+		waiting_n[n] = 0;
+	else if (waiting_n[n] > 0 || busy(t)) {
+		if (waiting_n[n] < WAITING)
+			waiting[n][waiting_n[n]++] = a;
+		return;
+	}
+	do_action(t, a);
+}
+
+void bmmainframe_type_text(const char *text)
+{
+	for (; *text != '\0'; text++)
+		act((struct action) {DO_TYPE, t3270_from_ascii((unsigned char) *text)});
+}
+
+/* ---- The keyboard ---------------------------------------------------------------- */
 
 static int menu_requested;
+static int repeat_usage = -1;
+static struct action repeat_action;
+static double repeat_next;
 
-/* ---- The keyboard as hand controller 1 ---------------------------------------- */
-
-/* The keypad key a PC key is, or -1. NUMBERS: the digits on the main
-   keyboard count too. */
-static int keypad_key(int usage, int numbers)
+void bmmainframe_release_keys(void)
 {
-	if (usage >= USAGE_KP_1 && usage <= USAGE_KP_1 + 8)
-		return 1 + usage - USAGE_KP_1;
-	switch (usage) {
-	case USAGE_KP_0: return 0;
-	case USAGE_KP_MULTIPLY: case USAGE_KP_MINUS: return 10;
-	case USAGE_KP_DIVIDE: case USAGE_KP_PLUS: return 11;
-	}
-	if (!numbers)
-		return -1;
-	if (usage >= USAGE_1 && usage < USAGE_0)
-		return 1 + usage - USAGE_1;
-	switch (usage) {
-	case USAGE_0: return 0;
-	case USAGE_MINUS: return 10;
-	case USAGE_EQUALS: return 11;
-	}
-	return -1;
+	int n;
+	repeat_usage = -1;
+	for (n = 0; n < SHOWN_TERMINALS; n++)
+		waiting_n[n] = 0;
 }
 
-static int key_bits(void)
+/* BMMainframe's own keys. Returns TRUE if it was one. */
+static int own_key(int usage, unsigned mods)
 {
-	int bits = 0;
-	if (host_key_down(USAGE_UP))
-		bits |= HAND_UP;
-	if (host_key_down(USAGE_RIGHT))
-		bits |= HAND_RIGHT;
-	if (host_key_down(USAGE_DOWN))
-		bits |= HAND_DOWN;
-	if (host_key_down(USAGE_LEFT))
-		bits |= HAND_LEFT;
-	if (host_key_down(USAGE_SPACE) || host_key_down(USAGE_LCTRL))
-		bits |= HAND_FIRE_L;
-	if (host_key_down(USAGE_LALT) || host_key_down(USAGE_LSHIFT))
-		bits |= HAND_FIRE_R;
-	return bits;
-}
-
-/* The keypad key held on the keyboard, or -1. */
-static int key_keypad(int numbers)
-{
-	int usage;
-	for (usage = USAGE_1; usage <= USAGE_KP_PERIOD; usage++)
-		if (keypad_key(usage, numbers) >= 0 && host_key_down(usage))
-			return keypad_key(usage, numbers);
-	return -1;
+	if (usage == USAGE_POWER) {        /* Shut Down (the Pi 400 sends it for Fn+F10) */
+		bmmainframe_request_power(1);
+		return TRUE;
+	}
+	if (usage == USAGE_PRINT_SCREEN) {
+		bmmainframe_capture_key();
+		return TRUE;
+	}
+	if (usage == KEY_MENU || (usage == USAGE_F12 && (mods & MOD_CTRL))) {
+		if (usage == USAGE_F12 && (mods & MOD_SHIFT))
+			bmmainframe_capture_key();
+		else
+			menu_requested = TRUE;
+		return TRUE;
+	}
+	if (usage >= USAGE_F1 && usage < USAGE_F1 + SHOWN_TERMINALS && (mods & MOD_CTRL)) {
+		char text[40];
+		int n = usage - USAGE_F1;
+		if (n < terminals_shown())
+			bmmainframe_show_terminal(n);
+		else {
+			snprintf(text, sizeof text, "There is no terminal %d", n + 1);
+			osd_notify(text);
+		}
+		return TRUE;
+	}
+	return FALSE;
 }
 
 static void keyboard(void)
 {
-	int usage, pressed, as_controller = bmadam_keyboard_is_controller();
+	int usage, pressed;
+	double now = host_time();
 	while (host_key_event(&usage, &pressed)) {
-		/* The power key: Shut Down (the Pi 400 sends it for Fn+F10). */
-		if (usage == USAGE_POWER) {
-			if (pressed)
-				bmadam_request_power(1);
+		unsigned mods = host_key_modifiers();
+		struct action a;
+		if (!pressed) {
+			if (usage == repeat_usage)
+				repeat_usage = -1;
 			continue;
 		}
-		if (usage == KEY_MENU) {
-			/* Shift+F12: a screen capture. */
-			if (pressed && (host_key_down(USAGE_LSHIFT) || host_key_down(USAGE_RSHIFT)))
-				bmadam_capture_key();
-			else if (pressed)
-				menu_requested = TRUE;
+		if (own_key(usage, mods))
 			continue;
-		}
-		if (usage == KEY_SWITCH) {
-			if (pressed && !bmadam_colecovision() && !adam_game_mode()) {
-				bmadam_set_keyboard_controller(!bmadam_keyboard_is_controller());
-				as_controller = bmadam_keyboard_is_controller();
-				osd_notify(as_controller ? "The keyboard is hand controller 1 (F11)"
-				                         : "The keyboard is the ADAM's (F11)");
-			}
+		a = key_action(usage, mods);
+		if (a.kind == DO_NOTHING)
 			continue;
-		}
-		/* The numeric keypad is hand controller 1's keypad. */
-		if (keypad_key(usage, FALSE) >= 0)
-			continue;
-		if (!as_controller)
-			bmadam_key(usage, pressed);
+		act(a);
+		/* Characters and the cursor repeat; what the mainframe is sent
+		   doesn't, nor Insert, which would go on and off. */
+		repeat_usage = a.kind == DO_SEND || usage == USAGE_INSERT ? -1 : usage;
+		repeat_action = a;
+		repeat_next = now + REPEAT_DELAY;
 	}
-	if (!as_controller)
-		bmadam_key_repeat();
+	if (repeat_usage >= 0 && now >= repeat_next) {
+		act(repeat_action);
+		repeat_next = now + REPEAT_RATE;
+	}
 }
 
-/* ---- Gamepads and joysticks ------------------------------------------------- */
-
-static int pad_last_menu[HOST_PADS];
-
-static void controller(int n)
-{
-	int source = bmadam_joystick_source(n), bits = 0, keypad = -1;
-	if (source == JOY_PAD1 || source == JOY_PAD2) {
-		int pad = source - JOY_PAD1;
-		int state = host_pad_state(pad), ax = host_pad_axis(pad, 0), ay = host_pad_axis(pad, 1);
-		if (state < 0)
-			state = 0;
-		if (pad_last_menu[pad])
-			state &= ~(HOST_PAD_SELECT | HOST_PAD_START);
-		if ((state & HOST_PAD_LEFT) || (ax >= 0 && ax < STICK_LOW))
-			bits |= HAND_LEFT;
-		else if ((state & HOST_PAD_RIGHT) || ax > STICK_HIGH)
-			bits |= HAND_RIGHT;
-		if ((state & HOST_PAD_UP) || (ay >= 0 && ay < STICK_LOW))
-			bits |= HAND_UP;
-		else if ((state & HOST_PAD_DOWN) || ay > STICK_HIGH)
-			bits |= HAND_DOWN;
-		if (state & HOST_PAD_A)
-			bits |= HAND_FIRE_L;
-		if (state & HOST_PAD_B)
-			bits |= HAND_FIRE_R;
-		if (state & (HOST_PAD_X | HOST_PAD_START))
-			keypad = 1;
-		else if (state & HOST_PAD_Y)
-			keypad = 2;
-		else if (state & HOST_PAD_L)
-			keypad = 10;
-		else if (state & HOST_PAD_R)
-			keypad = 11;
-	} else if (source == JOY_GPIO1 || source == JOY_GPIO2) {
-		int gpio = host_gpio_joystick(source - JOY_GPIO1);
-		if (gpio & HOST_JOY_UP)
-			bits |= HAND_UP;
-		if (gpio & HOST_JOY_DOWN)
-			bits |= HAND_DOWN;
-		if (gpio & HOST_JOY_LEFT)
-			bits |= HAND_LEFT;
-		if (gpio & HOST_JOY_RIGHT)
-			bits |= HAND_RIGHT;
-		if (gpio & HOST_JOY_FIRE)
-			bits |= HAND_FIRE_L;
-	}
-	if (n == 0) {
-		int as_controller = bmadam_keyboard_is_controller();
-		int k = key_keypad(TRUE);
-		if (as_controller)
-			bits |= key_bits();
-		if (k >= 0)
-			keypad = k;
-	}
-	adam_controller(n, bits, keypad);
-}
-
+/* A gamepad only opens the menu. */
 static void pads(void)
 {
+	static int last[HOST_PADS];
 	int pad;
 	for (pad = 0; pad < HOST_PADS; pad++) {
 		int state = host_pad_state(pad), menu;
@@ -268,17 +269,16 @@ static void pads(void)
 			state = 0;
 		menu = (state & HOST_PAD_HOME)
 		       || ((state & HOST_PAD_SELECT) && (state & HOST_PAD_START));
-		if (menu && !pad_last_menu[pad])
+		if (menu && !last[pad])
 			menu_requested = TRUE;
-		pad_last_menu[pad] = menu;
+		last[pad] = menu;
 	}
-	controller(0);
-	controller(1);
 }
 
-int bmadam_read_input(void)
+int bmmainframe_read_input(void)
 {
 	int r;
+	send_waiting();
 	keyboard();
 	pads();
 	r = menu_requested;

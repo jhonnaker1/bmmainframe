@@ -7,7 +7,7 @@
 //
 //   tools/pi4scaler/run_tests.sh
 //
-// This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+// This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
 // Raspberry Pi. See LICENSE for licensing details.
 //
 
@@ -46,7 +46,7 @@ static void ExpectAt(const char *name, unsigned display_w, unsigned display_h,
   }
 }
 
-// The ADAM's picture, and other sizes and shapes, on every display: on it,
+// A 568x480 picture, and other sizes and shapes, on every display: on it,
 // centred, and its shape kept to within a pixel's rounding.
 static void EveryDisplay(void) {
   static const unsigned displays[][2] = {{1280, 720},  {1920, 1080}, {1920, 1200},
@@ -80,7 +80,7 @@ static void EveryDisplay(void) {
 }
 
 int main(void) {
-  // 568x480: the ADAM's picture with its border, shown at 4:3. 832x552 at 4:3
+  // 568x480: a home computer's picture with its border, shown at 4:3. 832x552 at 4:3
   // and 640x400 with square pixels are the ST's, from BMAtariST.
   const double tv = 4.0 / 3, mono = 1.6;
   ExpectAt("colour on 1280x1024, filtered", 1280, 1024, 832, 552, tv, 1.0, false,
@@ -91,11 +91,11 @@ int main(void) {
            0, 112, 1280, 800, 2);
   ExpectAt("mono on 1024x768, filtered", 1024, 768, 640, 400, mono, 1.0, false,
            0, 64, 1024, 640, 1);
-  ExpectAt("ADAM on 1280x1024, filtered", 1280, 1024, 568, 480, tv, 1.0, false,
+  ExpectAt("568x480 on 1280x1024, filtered", 1280, 1024, 568, 480, tv, 1.0, false,
            0, 32, 1280, 960, 1);
-  ExpectAt("ADAM on 1280x720, filtered", 1280, 720, 568, 480, tv, 1.0, false,
+  ExpectAt("568x480 on 1280x720, filtered", 1280, 720, 568, 480, tv, 1.0, false,
            160, 0, 960, 720, 1);
-  ExpectAt("ADAM on 1920x1080, sharp", 1920, 1080, 568, 480, tv, 1.0, true,
+  ExpectAt("568x480 on 1920x1080, sharp", 1920, 1080, 568, 480, tv, 1.0, true,
            320, 60, 1280, 960, 2);
   // Wide displays: as before, the height filled.
   ExpectAt("colour on 1920x1080, filtered", 1920, 1080, 832, 552, tv, 1.0, false,
@@ -107,7 +107,7 @@ int main(void) {
   ExpectAt("no picture", 1280, 720, 0, 0, 1.0, 1.0, true, 0, 0, 1, 1, 1);
   EveryDisplay();
 
-  // The ADAM's picture is 480 lines (240 doubled); 552 and 400 are the ST's.
+  // The picture is 480 lines; 552 and 400 are the ST's.
   Expect("480 lines on 1080", 1440, 1080, 480, 1080, 1440, 1080, true);
   Expect("480 lines on 1200", 1600, 1200, 480, 1080, 800, 600, true);
   Expect("552 lines on 1080", 1440, 1080, 552, 1080, 1440, 1080, true);

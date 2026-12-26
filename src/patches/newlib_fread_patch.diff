@@ -4,7 +4,7 @@
  	  /* fp->_r = 0 ... done in __srefill */
  	  p += r;
  	  resid -= r;
-+	  /* BMAdam (from BMAmiga): whole buffers go straight to the caller, in one read, not
++	  /* BMMainframe (from BMAmiga): whole buffers go straight to the caller, in one read, not
 +	     through the file's buffer (1 KB on Circle) a piece at a time.
 +	     The first read after opening or writing, ungetc() and the end of
 +	     the file are left to __srefill_r().  */

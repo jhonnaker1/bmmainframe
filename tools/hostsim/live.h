@@ -1,12 +1,12 @@
 /*
  * live.h - the host simulator's live mode (see live.c).
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
-#ifndef BMAdam_LIVE_H_
-#define BMAdam_LIVE_H_
+#ifndef BMMainframe_LIVE_H_
+#define BMMainframe_LIVE_H_
 
 #include <stdint.h>
 

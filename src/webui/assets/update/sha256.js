@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/assets/update/sha256.js, unchanged.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // SHA-256 in plain JavaScript. The browser's crypto.subtle only works on
 // https:// pages, and the web UI is served over plain http:// on the LAN.

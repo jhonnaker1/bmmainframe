@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/api.js:
 // BMA800XL's request header, without profiles; listDir takes the volume.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Every call to the device's /api/* endpoints lives here, so the other
 // modules deal only in plain values and ApiError.
@@ -53,7 +53,7 @@ const fsQuery = (vol, path) =>
 
 // Required by the device on every call that changes the card's config or
 // layout (see webui.cpp); it keeps other sites from triggering them.
-const WEB_HEADER = { "X-BMAdam-Web": "1" };
+const WEB_HEADER = { "X-BMMainframe-Web": "1" };
 
 // ---- status ----
 
@@ -111,19 +111,8 @@ export const deleteFile = (vol, path, { recursive = false } = {}) =>
 export const autostart = (vol, path) =>
   post("/api/fs/autostart?" + fsQuery(vol, path));
 
-// What is in the drives and the cartridge slot: [{slot, connected, vol, path}].
-export const getMedia = async () => (await getJson("/api/media")).media || [];
-
-// Slots "1" to "4" are the disk drives, "5" the data drive, "6" the cartridge's.
-export const slotName = (slot) =>
-  slot === "6" ? "Cartridge" : slot === "5" ? "Data Drive" : "Drive " + slot;
-
-// Put something in a slot, or take it out, without a reboot.
-export const insertMedia = (slot, vol, path) =>
-  post("/api/media/insert?slot=" + slot + "&" + fsQuery(vol, path),
-       { headers: WEB_HEADER });
-export const ejectMedia = (slot) =>
-  post("/api/media/eject?slot=" + slot, { headers: WEB_HEADER });
+// The mainframe's devices: [{address, type, file, problem}].
+export const getDevices = async () => (await getJson("/api/devices")).devices || [];
 
 // Replace an editable config file with `text`.
 export const saveFile = (vol, path, text) =>

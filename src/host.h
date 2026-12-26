@@ -17,18 +17,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+ * Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
  *
  * host.h - services the Circle kernel provides to the emulator.
  *
- * The emulator (adamcore and the port in src/port/) runs on core 1.
+ * The emulator (the simulator and the port in src/port/) runs on core 1.
  * Everything it needs from the hardware goes through these functions, which
  * are implemented in src/kernel.cpp.
  */
 
-#ifndef BMADAM_HOST_H_
-#define BMADAM_HOST_H_
+#ifndef BMMAINFRAME_HOST_H_
+#define BMMAINFRAME_HOST_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -41,7 +42,7 @@ const char *host_option(const char *name, const char *default_value);
 int host_option_int(const char *name, int default_value);
 double host_option_double(const char *name, double default_value);
 /* Changes a setting, which then wins over cmdline.txt; host_options_save()
-   writes the settings to bmadam.cfg on the SD card. Both return 0 on
+   writes the settings to bmmainframe.cfg on the SD card. Both return 0 on
    failure. */
 int host_option_set(const char *name, const char *value);
 int host_options_save(void);
@@ -53,6 +54,10 @@ double host_time(void);
 void host_sleep_us(unsigned us);
 /* Lets Circle's tasks (VCHIQ, USB) run. Call regularly. */
 void host_yield(void);
+
+/* Memory for the disks' tracks: SIZE is how much. It is never given back.
+   NULL if there is none to spare. */
+void *host_cache_memory(size_t *size);
 
 /* ---- Video --------------------------------------------------------------- */
 
@@ -164,7 +169,7 @@ void host_clock_sync(void);
    while the emulator waits for the next frame, and whenever it waits
    itself the emulator goes on. Returns 0 if it can't be started. */
 int host_run_in_background(void (*fn)(void *arg), void *arg);
-/* TCP connections (FujiNet's, src/port/adamcore_net.c). On the Pi they are Circle's own sockets, not the C library's: its socket calls
+/* TCP connections (TN3270 terminals, src/port/terminals.c). On the Pi they are Circle's own sockets, not the C library's: its socket calls
    hold the lock on the table of open files while they wait (connect()
    for seconds or minutes), so that a file opened meanwhile (a ROM, a
    disk) would wait for ever, and the Pi with it.
@@ -186,7 +191,7 @@ void host_tcp_close_all(void);
 /* Listens for connections on PORT, in the background, once the network is
    up (one port only). host_tcp_accept() returns the next connection made
    to it, as host_tcp_connect() does, or -1 if there is none yet. Returns 0
-   if it can't listen. (From BMApple2, for FujiNet-PC, which connects in.) */
+   if it can't listen. (From BMApple2, for TN3270 programs, which connect in.) */
 int host_tcp_listen(int port);
 int host_tcp_accept(void);
 /* Waits up to MS milliseconds for bytes to read on CONNECTION, letting the
@@ -222,7 +227,7 @@ void host_log(const char *message);
 /* Where the log goes (enable_logging=off|uart|file). */
 #define HOST_LOG_OFF  0
 #define HOST_LOG_UART 1  /* serial port, GPIO14/15 at 115200 */
-#define HOST_LOG_FILE 2  /* serial port and /bmadam.log on the SD card */
+#define HOST_LOG_FILE 2  /* serial port and /bmmainframe.log on the SD card */
 int host_log_destination(void);
 /* Changes it at once. Returns 0 if the log file cannot be opened. */
 int host_set_log_destination(int destination);
@@ -231,4 +236,4 @@ int host_set_log_destination(int destination);
 }
 #endif
 
-#endif /* BMADAM_HOST_H_ */
+#endif /* BMMAINFRAME_HOST_H_ */

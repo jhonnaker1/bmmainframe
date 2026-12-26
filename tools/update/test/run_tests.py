@@ -23,10 +23,10 @@
 # firmware and the user's own files), and the real-release test takes two
 # BMA800XL releases.
 #
-# Modified for BMAdam.
+# Modified for BMMainframe.
 #
 
-"""Host tests for the BMAdam Updater (src/update/).
+"""Host tests for the BMMainframe Updater (src/update/).
 
 Tests the updater's input, then builds the planner/apply/zip code with the
 PC's C compiler against a folder that stands in for the SD card. It runs
@@ -171,7 +171,7 @@ DIRS = ["disks/", "snapshots/", "roms/", "profiles/", "firmware/", "overlays/", 
 def blob(seed, size):
     # Half random, half repetitive text, so deflate uses all block types.
     rnd = random.Random(seed)
-    text = ("BMAdam %d " % seed).encode() * (size // 20)
+    text = ("BMMainframe %d " % seed).encode() * (size // 20)
     noise = bytes(rnd.getrandbits(8) for _ in range(size // 2))
     return (noise + text)[:size]
 
@@ -182,7 +182,7 @@ def release_files(version):
         "config.txt": "disable_overscan=1\n",
         "cmdline.txt": "webui=on\n",
         "licenses/ti99sim.txt": "TI-99/Sim notice\n",
-        "README.txt": "BMAdam %s\n" % version,
+        "README.txt": "BMMainframe %s\n" % version,
         "disks/README.txt": "Disk images %d\n" % min(n, 1),
         "wpa_supplicant.conf.example": "network={}\n",
         "firmware/wifi.bin": blob(900, 3000),
@@ -216,7 +216,7 @@ def make_package(work, version, history, with_manifest=True, tamper=None):
                        check=True, capture_output=True)
     if tamper:
         tamper(stage)
-    zpath = os.path.join(work, "bmadam-%s.zip" % version)
+    zpath = os.path.join(work, "bmmainframe-%s.zip" % version)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for folder, dirs, names in os.walk(stage):
             for d in dirs:
@@ -237,7 +237,7 @@ def install_fresh(card, stage):
 
 
 def drop_zip(card, zpath):
-    shutil.copy(zpath, os.path.join(card, "bmadam-update.zip"))
+    shutil.copy(zpath, os.path.join(card, "bmmainframe-update.zip"))
 
 
 # ---- tests ----
@@ -290,7 +290,7 @@ def test_update(exe, work):
     card = os.path.join(work, "card")
     install_fresh(card, stage0)
     # The user's own files and edits.
-    write(card, "bmadam.cfg", "webui=1\n")
+    write(card, "bmmainframe.cfg", "webui=1\n")
     write(card, "roms/994arom.bin", blob(5, 16384))
     write(card, "config.txt", "disable_overscan=1\ngpu_mem=64\n")
     write(card, "wpa_supplicant.conf.example", "network={ssid=\"home\"}\n")
@@ -341,7 +341,7 @@ def test_update(exe, work):
     check(read(card, "config.txt").startswith(b"disable_overscan=1\ngpu_mem="), "config.txt kept")
     check(read(card, "wpa_supplicant.conf.example") == b'network={ssid="home"}\n',
           "user's changed file kept")
-    check(read(card, "bmadam.cfg") == b"webui=1\n", "bmadam.cfg untouched")
+    check(read(card, "bmmainframe.cfg") == b"webui=1\n", "bmmainframe.cfg untouched")
     check(read(card, "roms/994arom.bin") == blob(5, 16384), "user's ROM untouched")
     check(read(card, "backup/mystuff/keep.txt") == b"mine\n", "user's /backup folder untouched")
     check(read(card, "backup/kernel/v1.0.0/kernel8-rpi4.img") == old["kernel8-rpi4.img"],
@@ -349,14 +349,14 @@ def test_update(exe, work):
     check(read(card, "backup/v1.0.0/disks/README.txt") == old["disks/README.txt"],
           "old file in /backup/v1.0.0")
     check(read(card, "backup/v1.0.0/start4.elf") == old["start4.elf"], "old firmware backed up")
-    check(os.path.exists(os.path.join(card, "backup/v1.0.0/.bmadam-backup")), "backup marker")
-    check(b"target v1.0.0" in read(card, "backup/v1.0.0/bmadam-manifest.txt"),
+    check(os.path.exists(os.path.join(card, "backup/v1.0.0/.bmmainframe-backup")), "backup marker")
+    check(b"target v1.0.0" in read(card, "backup/v1.0.0/bmmainframe-manifest.txt"),
           "old manifest backed up")
-    check(b"target v1.1.0" in read(card, "bmadam-manifest.txt"), "manifest now v1.1.0")
+    check(b"target v1.1.0" in read(card, "bmmainframe-manifest.txt"), "manifest now v1.1.0")
     report = read(card, "backup/v1.0.0/update-report.txt").decode()
     check("Kept (not replaced)" in report and "config.txt" in report, "report lists kept files")
     check(os.path.exists(os.path.join(card, "backup/v1.0.0/RESTORE.txt")), "RESTORE.txt")
-    check(not os.path.exists(os.path.join(card, "bmadam-update.zip")), "zip removed")
+    check(not os.path.exists(os.path.join(card, "bmmainframe-update.zip")), "zip removed")
     check(not os.path.exists(os.path.join(card, "update_tmp")), "staging removed")
     check(os.path.isdir(os.path.join(card, "profiles")), "folders from the zip exist")
     reference = tree(card)
@@ -364,7 +364,7 @@ def test_update(exe, work):
     print("power cut at every step of the commit")
     for n in range(0, 200):
         install_fresh(card, stage0)
-        write(card, "bmadam.cfg", "webui=1\n")
+        write(card, "bmmainframe.cfg", "webui=1\n")
         write(card, "roms/994arom.bin", blob(5, 16384))
         write(card, "config.txt", "disable_overscan=1\ngpu_mem=64\n")
         write(card, "wpa_supplicant.conf.example", "network={ssid=\"home\"}\n")
@@ -382,10 +382,10 @@ def test_update(exe, work):
     print("unfinished journal is discarded")
     install_fresh(card, stage0)
     drop_zip(card, zip1)
-    write(card, "update_tmp/journal.txt", "bmadam-update-journal 1\nmove /a /b\n")
+    write(card, "update_tmp/journal.txt", "bmmainframe-update-journal 1\nmove /a /b\n")
     rc, out = cli(exe, card, "resume")
     check("resumed 0" in out and not os.path.exists(os.path.join(card, "update_tmp")) and
-          os.path.exists(os.path.join(card, "bmadam-update.zip")), "unfinished journal discarded")
+          os.path.exists(os.path.join(card, "bmmainframe-update.zip")), "unfinished journal discarded")
 
     return hist, stage0, zip0, stage1, zip1
 
@@ -395,14 +395,14 @@ def test_second_update_and_downgrade(exe, work, hist, stage0, zip0, stage1, zip1
     stage2, zip2 = make_package(work, "v1.2.0", hist)
     card = os.path.join(work, "card2")
     install_fresh(card, stage0)
-    write(card, "backup/v9.9.9/mine.txt", "not made by BMAdam\n")
+    write(card, "backup/v9.9.9/mine.txt", "not made by BMMainframe\n")
     drop_zip(card, zip1)
     cli(exe, card, "apply", "1.0.0", "kernel8-rpi4.img")
     drop_zip(card, zip2)
     rc, out = cli(exe, card, "apply", "1.1.0", "kernel8-rpi4.img")
     check(parse_plan(out).get("apply") == 0, "second update applies")
     check(not os.path.exists(os.path.join(card, "backup/v1.0.0")), "older backup removed")
-    check(os.path.exists(os.path.join(card, "backup/v1.1.0/.bmadam-backup")), "new backup")
+    check(os.path.exists(os.path.join(card, "backup/v1.1.0/.bmmainframe-backup")), "new backup")
     check(os.path.exists(os.path.join(card, "backup/kernel/v1.0.0/kernel_2712.img")) and
           os.path.exists(os.path.join(card, "backup/kernel/v1.1.0/kernel_2712.img")),
           "kernel backups of every version kept")
@@ -449,7 +449,7 @@ def without_manifest(zpath, out):
     the updater."""
     with zipfile.ZipFile(zpath) as src, zipfile.ZipFile(out, "w") as dst:
         for info in src.infolist():
-            if info.filename != "bmadam-manifest.txt":
+            if info.filename != "bmmainframe-manifest.txt":
                 dst.writestr(info, src.read(info))
     return out
 
@@ -471,13 +471,13 @@ def test_older_release(exe, work, stage0, zip0, stage1):
     old = release_files("v1.0.0")
     check(read(card, "kernel_2712.img") == old["kernel_2712.img"] and
           read(card, "disks/README.txt") == old["disks/README.txt"], "older release installed")
-    check(b"target v1.1.0" in read(card, "bmadam-manifest.txt"),
+    check(b"target v1.1.0" in read(card, "bmmainframe-manifest.txt"),
           "the card keeps its manifest (the older release has none)")
     report = read(card, "backup/v1.1.0/update-report.txt").decode()
     check("before the updater" in report, "report says the updater can't be used again")
 
     install_fresh(card, stage1)
-    os.remove(os.path.join(card, "bmadam-manifest.txt"))
+    os.remove(os.path.join(card, "bmmainframe-manifest.txt"))
     drop_zip(card, legacy)
     rc, out = cli(exe, card, "plan", "1.1.0", "kernel8-rpi4.img")
     check(rc == 1 and "card has no" in out, "without the card's manifest it is refused")
@@ -515,7 +515,7 @@ def test_bad_packages(exe, work, hist, stage0):
     install_fresh(card, stage0)
     drop_zip(card, nomanifest)
     rc, out = cli(exe, card, "plan", "1.0.0", "kernel8-rpi4.img")
-    check(rc == 1 and "bmadam-manifest.txt" in out,
+    check(rc == 1 and "bmmainframe-manifest.txt" in out,
           "a zip without a manifest that the card doesn't know is refused")
 
     _, missing = make_package(work, "v1.1.0", hist,
@@ -526,7 +526,7 @@ def test_bad_packages(exe, work, hist, stage0):
     check(rc == 1 and "incomplete" in out, "zip missing a listed file is refused")
 
     def unsafe(stage):
-        path = os.path.join(stage, "bmadam-manifest.txt")
+        path = os.path.join(stage, "bmmainframe-manifest.txt")
         text = open(path).read().replace(" snapshots/README.txt", " ../evil.txt")
         open(path, "w").write(text)
     _, evil = make_package(work, "v1.1.0", hist, tamper=unsafe)
@@ -543,7 +543,7 @@ def test_bad_packages(exe, work, hist, stage0):
     check(rc == 1 and "space" in out and tree(card) == before,
           "not enough space: refused, card unchanged")
 
-    open(os.path.join(card, "bmadam-update.zip"), "wb").write(b"not a zip")
+    open(os.path.join(card, "bmmainframe-update.zip"), "wb").write(b"not a zip")
     rc, out = cli(exe, card, "plan", "1.0.0", "kernel8-rpi4.img")
     check(rc == 1 and "not a zip" in out, "a non-zip is refused")
 
@@ -554,8 +554,8 @@ REAL_OLD, REAL_NEW = "v0.1.0", "v0.2.0"
 
 
 def test_real_release(exe, work, cache):
-    old = os.path.join(cache, "bmadam-%s.zip" % REAL_OLD)
-    new = os.path.join(cache, "bmadam-%s.zip" % REAL_NEW)
+    old = os.path.join(cache, "bmmainframe-%s.zip" % REAL_OLD)
+    new = os.path.join(cache, "bmmainframe-%s.zip" % REAL_NEW)
     if not (os.path.exists(old) and os.path.exists(new)):
         print("real release test skipped (need %s and %s zips in --cache)" % (REAL_OLD, REAL_NEW))
         return
@@ -571,9 +571,9 @@ def test_real_release(exe, work, cache):
     package = os.path.join(work, "real-package.zip")
     with zipfile.ZipFile(new) as src, zipfile.ZipFile(package, "w") as dst:
         for info in src.infolist():
-            if info.filename != "bmadam-manifest.txt":    # made again below
+            if info.filename != "bmmainframe-manifest.txt":    # made again below
                 dst.writestr(info, src.read(info))
-        dst.write(os.path.join(stage, "bmadam-manifest.txt"), "bmadam-manifest.txt",
+        dst.write(os.path.join(stage, "bmmainframe-manifest.txt"), "bmmainframe-manifest.txt",
                   compress_type=zipfile.ZIP_DEFLATED)
     card = os.path.join(work, "real-card")
     shutil.rmtree(card, ignore_errors=True)
@@ -583,7 +583,7 @@ def test_real_release(exe, work, cache):
     with zipfile.ZipFile(new) as zf:
         differ = {i.filename for i in zf.infolist()
                   if not i.is_dir() and old_files.get(i.filename) != zf.read(i)}
-    differ.discard("bmadam-manifest.txt")    # the updater's own, not in its list
+    differ.discard("bmmainframe-manifest.txt")    # the updater's own, not in its list
     drop_zip(card, package)
     rc, out = cli(exe, card, "plan", REAL_OLD[1:], "kernel8-rpi4.img")
     plan = parse_plan(out)
@@ -626,7 +626,7 @@ def test_release_list(work, zip0, zip1):
     run = lambda *args: subprocess.run([sys.executable, GEN] + list(args) + [
         "--history", hist, "--digests", digests, "--webui-js", js],
         check=True, capture_output=True, text=True).stdout
-    first, second = zip0, zip1   # named bmadam-v1.0.0.zip, bmadam-v1.1.0.zip
+    first, second = zip0, zip1   # named bmmainframe-v1.0.0.zip, bmmainframe-v1.1.0.zip
     run("add", first, "--kind", "stable")
     out = run("add", second)
     check("v1.1.0: added to the release list (pre)" in out, "add defaults to a pre-release")
@@ -657,9 +657,9 @@ def test_updater_cfg(work):
                            capture_output=True, text=True)
         return r.stdout.strip() if r.returncode == 0 else "error: " + r.stderr.strip()
 
-    on = "# comment\nupdater = on\nrepo = someone/bmadam\n"
+    on = "# comment\nupdater = on\nrepo = someone/bmmainframe\n"
     check(get("kernel", on) == "yes" and
-          get("webui", on) == "yes" and get("repo", on) == "someone/bmadam", "updater = on")
+          get("webui", on) == "yes" and get("repo", on) == "someone/bmmainframe", "updater = on")
     kernel_only = "updater = kernel_only\n"
     check(get("kernel", kernel_only) == "yes" and get("webui", kernel_only) == "no",
           "updater = kernel_only builds the updater without the Update page")
@@ -673,10 +673,10 @@ def test_updater_cfg(work):
     check(get("repo", "repo = just-a-name\n").startswith("error"), "repo must be owner/name")
 
     js = os.path.join(work, "settings.js")
-    open(cfg, "w").write("updater = kernel_only\nrepo = someone/bmadam\n")
+    open(cfg, "w").write("updater = kernel_only\nrepo = someone/bmmainframe\n")
     subprocess.run([sys.executable, tool, "webui-js", "--cfg", cfg, "--out", js],
                    check=True, capture_output=True)
-    check('export const UPDATER = { enabled: false, repo: "someone/bmadam" };' in open(js).read(),
+    check('export const UPDATER = { enabled: false, repo: "someone/bmmainframe" };' in open(js).read(),
           "settings.js carries the Update page switch and the repo")
 
 
@@ -698,7 +698,7 @@ def main():
     ap.add_argument("--cache", help="folder with official release zips")
     ap.add_argument("--keep", action="store_true", help="keep the work folder")
     opts = ap.parse_args()
-    work = tempfile.mkdtemp(prefix="bmadam-update-test-")
+    work = tempfile.mkdtemp(prefix="bmmainframe-update-test-")
     try:
         test_input(work)
         exe = build(work)

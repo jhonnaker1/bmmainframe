@@ -1,65 +1,74 @@
 /*
- * platform.c - adamcore's platform layer for BMAdam.
+ * platform.c - the frame loop, and what the Pi does for the mainframe.
  *
- * On top of the Circle kernel services in src/host.h: builds the ADAM (or
- * a ColecoVision) from the ROMs on the card, runs it a frame (one
- * TMS9928A retrace) at a time, copies its picture to the display and plays
- * its sound. The machine itself is machine.c (on adamcore); the keyboard
- * is keymap.c, the hand controllers input.c, the sound audio.c, the
- * picture screen.c, the menu menu.c and osd.c.
+ * On top of the Circle kernel services in src/host.h: switches the emulated
+ * System/370 on with a configuration file from the card (mainframe.c), loads
+ * its operating system, and runs it, showing one of its terminals. The
+ * terminals are term3270.c and terminals.c, the picture screen.c, the keyboard
+ * input.c, the alarm audio.c, the menu menu.c and osd.c.
  *
- * Frames: when the display refreshes at (close to) the ADAM's rate
- * (59.92 Hz), each frame is shown on its own display refresh, so
- * scrolling is perfectly smooth; otherwise a timer keeps the pace. On the
- * Pi 4 and 5 the display is set to the ADAM's rate.
+ * The mainframe runs in slices of a sixtieth of a second, between which the
+ * keyboard, the network's terminals and the web UI are seen to, and the
+ * picture is shown if it changed. Nothing waits for the display: a mainframe
+ * has no frames, and every wait would be time it can't compute in. It runs
+ * on while a menu is open.
  *
- * Settings: the machine's (ADAM or ColecoVision, the cartridge, the disks
- * and data pack, the hand controllers) and BMAdam's (video, sound volume,
- * network) are kept in bmadam.cfg in the card's root; a profile has the
- * machine's of its own (profiles.c).
+ * Settings: the mainframe's (which system, how it is started, the terminal's
+ * colours) and BMMainframe's (video, sound volume, network) are kept in
+ * bmmainframe.cfg in the card's root; a profile has the mainframe's of its own
+ * (profiles.c).
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
- * Raspberry Pi. See LICENSE for licensing details.
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
+ * the Raspberry Pi. See LICENSE for licensing details.
  */
 
 #include <ctype.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../host.h"
-#include "bmadam.h"
+#include "bmmainframe.h"
+#include "diskcache.h"
+#include "mainframe.h"
+#include "newdisk.h"
 #include "osd.h"
-#include "adam_machine.h"
 #include "profiles.h"
-#include "../update/update.h"
 #include "screen_capture.h"
-#include "web_media.h"
+#include "shutdown.h"
+#include "simh.h"
+#include "terminals.h"
+#include "../update/update.h"
+#include "web_devices.h"
+
+#define SLICE (1.0 / 60.0)
 
 /* ---- Settings ---------------------------------------------------------------- */
 
-const char *bmadam_sd_root(void)
+const char *bmmainframe_sd_root(void)
 {
 	return host_option("root", "/");
 }
 
-void bmadam_card_path(char *path, unsigned size, const char *dir, const char *name)
+void bmmainframe_card_path(char *path, unsigned size, const char *dir, const char *name)
 {
-	const char *root = bmadam_sd_root();
+	const char *root = bmmainframe_sd_root();
 	size_t len = strlen(root);
 	snprintf(path, size, "%s%s%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/",
 	         dir, dir[0] ? "/" : "", name);
 }
 
-int bmadam_setting_on(const char *name, int default_value)
+int bmmainframe_setting_on(const char *name, int default_value)
 {
-	return bmadam_text_on(bmadam_option(name, NULL), default_value);
+	return bmmainframe_text_on(bmmainframe_option(name, NULL), default_value);
 }
 
-int bmadam_text_on(const char *value, int default_value)
+int bmmainframe_text_on(const char *value, int default_value)
 {
 	if (value == NULL || *value == '\0')
 		return default_value;
@@ -67,10 +76,10 @@ int bmadam_text_on(const char *value, int default_value)
 	    || strcmp(value, "yes") == 0 || strcmp(value, "true") == 0;
 }
 
-void bmadam_save_setting(const char *name, const char *value)
+void bmmainframe_save_setting(const char *name, const char *value)
 {
-	if (!bmadam_option_save(name, value))
-		printf("BMAdam: cannot save %s= in bmadam.cfg\n", name);
+	if (!bmmainframe_option_save(name, value))
+		printf("BMMainframe: cannot save %s= in bmmainframe.cfg\n", name);
 }
 
 /* ---- Video ------------------------------------------------------------------- */
@@ -80,11 +89,7 @@ static int fb_pitch_px;
 static int osd_view;
 static int updating;            /* the updater has the screen (src/update/) */
 
-static double refresh_rate = 60.0;
-static int vsync_lock;
-static double machine_rate;     /* the ADAM's frame rate the mode was set for */
-
-uint16_t *bmadam_framebuffer(int *pitch_px)
+uint16_t *bmmainframe_framebuffer(int *pitch_px)
 {
 	*pitch_px = fb_pitch_px;
 	return fb_pixels;
@@ -102,266 +107,477 @@ static void apply_view(void)
 		host_video_set_view(0, 0, 640, 460, 640.0 / 460.0);
 		return;
 	}
-	bmadam_screen_view(&w, &h, &aspect);
+	bmmainframe_screen_view(&w, &h, &aspect);
 	host_video_set_view(0, 0, w, h, aspect * host_option_double("aspect", 1.0));
 }
 
-void bmadam_osd_view(int on)
+void bmmainframe_osd_view(int on)
 {
 	osd_view = on;
 	apply_view();
 	if (!on)
-		bmadam_screen_copy(TRUE);
+		bmmainframe_screen_copy(TRUE);
 }
 
 static void clear_framebuffer(void)
 {
 	int y;
-	for (y = 0; y < BMADAM_FB_H; y++)
-		memset(fb_pixels + y * fb_pitch_px, 0, BMADAM_FB_W * 2);
+	for (y = 0; y < BMMAINFRAME_FB_H; y++)
+		memset(fb_pixels + y * fb_pitch_px, 0, BMMAINFRAME_FB_W * 2);
 }
 
-static double adam_rate(void)
-{
-	return adam_frame_rate();
-}
-
-static void measure_refresh_rate(void)
-{
-	enum { SKIP = 3, COUNT = 20 };
-	double start = 0.0, rate;
-	int i;
-	for (i = 0; i < SKIP + COUNT; i++) {
-		host_video_present(TRUE);
-		if (i == SKIP - 1)
-			start = host_time();
-	}
-	rate = COUNT / (host_time() - start);
-	if (rate > 20.0 && rate < 250.0)
-		refresh_rate = rate;
-	printf("BMAdam: display refresh rate %.3f Hz\n", refresh_rate);
-}
-
-static void update_sync_mode(void)
-{
-	const char *mode = host_option("vsync", "auto");
-	double rate = adam_rate();
-	if (strcmp(mode, "off") == 0 || strcmp(mode, "0") == 0)
-		vsync_lock = FALSE;
-	else if (strcmp(mode, "on") == 0 || strcmp(mode, "1") == 0)
-		vsync_lock = TRUE;
-	else {
-		double ratio = refresh_rate / rate;
-		vsync_lock = ratio > 0.98 && ratio < 1.02;
-	}
-	printf("BMAdam: display %.2f Hz, ADAM %.2f Hz, %s\n", refresh_rate, rate,
-	       vsync_lock ? "synchronised to the display" : "timer paced");
-}
-
-/* Where the host can set the video mode (the Pi 4 and 5), the display is
-   set to the ADAM's rate, and timed again, whenever that changes. */
-static void match_display_rate(void)
-{
-	double rate = adam_rate();
-	if (rate == machine_rate)
-		return;
-	machine_rate = rate;
-	if (host_display_match_rate(rate))
-		measure_refresh_rate();
-	update_sync_mode();
-}
-
-double bmadam_refresh_rate(void)
-{
-	return refresh_rate;
-}
-
-int bmadam_vsync_locked(void)
-{
-	return vsync_lock;
-}
-
-void bmadam_video_settings_changed(void)
+void bmmainframe_video_settings_changed(void)
 {
 	if (fb_pixels == NULL)
 		return;
-	update_sync_mode();
 	clear_framebuffer();
 	apply_view();
-	bmadam_screen_copy(TRUE);
+	bmmainframe_screen_copy(TRUE);
 }
 
-void bmadam_display_mode_changed(void)
+/* Where the host can set the video mode (the Pi 4 and 5), it is a 60 Hz one. */
+void bmmainframe_display_mode_changed(void)
 {
-	machine_rate = 0.0;
-	match_display_rate();
-	bmadam_sound_open();
+	host_display_match_rate(60.0);
+	bmmainframe_sound_open();
 	apply_view();
 }
 
-/* ---- Machine ------------------------------------------------------------- */
+/* ---- The system -------------------------------------------------------------- */
 
-int bmadam_colecovision(void)
+#define SYSTEMS_FOLDER "mainframe"
+
+static char error_text[200];
+static char status_text[24];           /* what it waits for (screen.c) */
+
+static int has_ext(const char *path, const char *ext)
 {
-	return bmadam_setting_on("colecovision", FALSE);
+	const char *dot = strrchr(path, '.');
+	return dot != NULL && strcasecmp(dot, ext) == 0;
 }
 
-const char *bmadam_machine_text(void)
+/* Whether a configuration is a whole system's: it says how much memory there
+   is. TK4- and TK5 have others beside it, which it includes. */
+static int is_whole_config(const char *path)
 {
-	return bmadam_machine_name(bmadam_colecovision());
+	char line[256];
+	int found = FALSE;
+	FILE *f = fopen(path, "r");
+	if (f == NULL)
+		return FALSE;
+	while (!found && fgets(line, sizeof line, f) != NULL)
+		found = strncasecmp(line + strspn(line, " \t"), "MAINSIZE", 8) == 0;
+	fclose(f);
+	return found;
 }
 
-const char *bmadam_machine_name(int colecovision)
+/* The first configuration file, by name, in FOLDER: one of a whole system, or
+   else any. */
+static int first_config(const char *folder, char *path, size_t size)
 {
-	return colecovision ? "ColecoVision" : "Coleco ADAM";
+	char best[128] = "", file[512];
+	int best_whole = FALSE;
+	struct dirent *e;
+	DIR *dir = opendir(folder);
+	if (dir == NULL)
+		return FALSE;
+	while ((e = readdir(dir)) != NULL) {
+		int whole;
+		if (e->d_name[0] == '.' || !has_ext(e->d_name, ".cnf") || strlen(e->d_name) >= sizeof best)
+			continue;
+		snprintf(file, sizeof file, "%s/%s", folder, e->d_name);
+		whole = is_whole_config(file);
+		if (best[0] == '\0' || whole > best_whole
+		    || (whole == best_whole && strcasecmp(e->d_name, best) < 0)) {
+			strcpy(best, e->d_name);
+			best_whole = whole;
+		}
+	}
+	closedir(dir);
+	if (best[0] == '\0')
+		return FALSE;
+	return (size_t) snprintf(path, size, "%s/%s", folder, best) < size;
 }
 
-static char error_text[160];
-
-/* The drive's setting in bmadam.cfg: disk1 to disk4, datapack. */
-static const char *media_setting(int drive)
+/* The configuration of the system in the folder NAME of the mainframe folder:
+   there, or in its conf folder. */
+static int system_config(const char *name, char *path, size_t size)
 {
-	static const char *const names[ADAM_DRIVES] = {"disk1", "disk2", "disk3", "disk4", "datapack"};
-	return drive >= 0 && drive < ADAM_DRIVES ? names[drive] : "";
+	char folder[256], sub[400];
+	bmmainframe_card_path(folder, sizeof folder, "", SYSTEMS_FOLDER);
+	snprintf(sub, sizeof sub, "%s/%s/conf", folder, name);
+	if (first_config(sub, path, size))
+		return TRUE;
+	snprintf(sub, sizeof sub, "%s/%s", folder, name);
+	return first_config(sub, path, size);
 }
 
-/* The machine, as bmadam.cfg has it: an ADAM or a ColecoVision (with or
-   without the Super Game Module), the cartridge and the media. */
+/* Without system=, the first system in the card's mainframe folder: each has
+   a folder there, with its configuration in it or in its conf folder. */
+static int find_system(char *path, size_t size)
+{
+	char folder[256], found[512], name[128] = "";
+	struct dirent *e;
+	DIR *dir;
+	bmmainframe_card_path(folder, sizeof folder, "", SYSTEMS_FOLDER);
+	dir = opendir(folder);
+	if (dir == NULL)
+		return FALSE;
+	while ((e = readdir(dir)) != NULL) {
+		if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof name
+		    || (name[0] != '\0' && strcasecmp(e->d_name, name) > 0))
+			continue;
+		if (!system_config(e->d_name, found, sizeof found))
+			continue;
+		strcpy(name, e->d_name);
+		snprintf(path, size, "%s", found);
+	}
+	closedir(dir);
+	return name[0] != '\0';
+}
+
+const char *bmmainframe_system(void)
+{
+	static char found[512];
+	const char *system = bmmainframe_option("system", "");
+	if (system[0] != '\0') {
+		/* system=tk5: a folder's name is enough */
+		if (strpbrk(system, "/:") == NULL && !has_ext(system, ".cnf")
+		    && system_config(system, found, sizeof found))
+			return found;
+		return system;
+	}
+	return find_system(found, sizeof found) ? found : "";
+}
+
+/* "/mainframe/mvs38j/conf/tk3.cnf" is mvs38j. */
+const char *bmmainframe_system_name(const char *config)
+{
+	static char name[64];
+	const char *end = strrchr(config, '/'), *start;
+	if (config[0] == '\0')
+		return "(none)";
+	if (end != NULL && end - config >= 5 && strncasecmp(end - 5, "/conf", 5) == 0)
+		end -= 5;
+	if (end == NULL || end == config) {
+		snprintf(name, sizeof name, "%s", config);
+		return name;
+	}
+	for (start = end; start > config && start[-1] != '/'; start--)
+		;
+	snprintf(name, sizeof name, "%.*s", (int) (end - start), start);
+	return name;
+}
+
+const char *bmmainframe_machine_text(void)
+{
+	return "IBM System/370";
+}
+
+const char *bmmainframe_status_text(void)
+{
+	return status_text;
+}
+
+/* When the mainframe's clock has to do without the network's: the date and
+   time in date= ("2026-12-24 18:30"), from when it was switched on. */
+static void set_clock(void)
+{
+	const char *text = bmmainframe_option("date", "2026-01-01 00:00");
+	struct tm tm;
+	memset(&tm, 0, sizeof tm);
+	if (time(NULL) > 1735689600) {     /* 2025: the clock is set */
+		simh_set_time(0);
+		return;
+	}
+	if (sscanf(text, "%d-%d-%d %d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday,
+	           &tm.tm_hour, &tm.tm_min) < 3 || tm.tm_year < 1970 || tm.tm_year > 2041)
+		tm = (struct tm) {.tm_year = 2026, .tm_mon = 1, .tm_mday = 1};
+	tm.tm_year -= 1900;
+	tm.tm_mon--;
+	simh_set_time(mktime(&tm));
+}
+
+static int ipl_pending;
+static double ipl_deadline;            /* the clock isn't waited for after this */
+
+static void publish_devices(void);
+
+/* Switches the mainframe on with the card's (or the profile's) system. */
 static int start_machine(void)
 {
-	struct adam_settings s;
-	struct bmadam_roms roms;
-	const char *missing, *cart;
-	int d;
-	s.colecovision = bmadam_colecovision();
-	missing = bmadam_roms_missing(s.colecovision);
-	if (missing[0] != '\0') {
-		snprintf(error_text, sizeof error_text, "%s (see roms/README.txt)", missing);
+	const char *config = bmmainframe_system();
+	int i;
+	ipl_pending = FALSE;
+	shutdown_new_system();
+	status_text[0] = '\0';
+	if (config[0] == '\0') {
+		mf_power_off();
+		snprintf(error_text, sizeof error_text,
+		         "There is no system in the card's " SYSTEMS_FOLDER " folder");
+		publish_devices();
 		return -1;
 	}
-	bmadam_roms_find(&roms);
-	s.os7 = roms.os7;
-	s.eos = roms.eos;
-	s.writer = roms.writer;
-	s.sgm = bmadam_setting_on("sgm", TRUE);
-	/* FujiNet-PC connects to an ADAM (a ColecoVision has no AdamNet). */
-	s.fujinet_port = !s.colecovision && bmadam_setting_on("fujinet", FALSE)
-	                 ? host_option_int("fujinet_port", 9997) : 0;
-	s.palette = bmadam_palette();
-	s.sound_rate = bmadam_setting_on("sound", TRUE) ? bmadam_sound_rate() : 0;
-	for (d = 0; d < ADAM_DRIVES; d++) {
-		const char *path = bmadam_option(media_setting(d), "");
-		if (path[0] != '\0' && adam_media_path(d)[0] == '\0' && adam_media_insert(d, path) != 0)
-			printf("BMAdam: %s=%s isn't there\n", media_setting(d), path);
-	}
-	cart = bmadam_option("cartridge", "");
-	if (cart[0] != '\0' && adam_cartridge_path()[0] == '\0' && adam_cartridge_insert(cart) != 0)
-		printf("BMAdam: cartridge=%s can't be used\n", cart);
-	if (adam_start(&s) != 0) {
-		snprintf(error_text, sizeof error_text, "The ROMs in the roms folder can't be used");
+	if (mf_power_on(config, error_text, sizeof error_text) != 0) {
+		publish_devices();
 		return -1;
 	}
-	printf("BMAdam: %s%s\n", bmadam_machine_text(),
-	       s.colecovision && s.sgm ? " with the Super Game Module" : "");
-	machine_rate = 0.0;
-	match_display_rate();
+	printf("BMMainframe: %s, %u MB\n", config, mf_memory_mb());
+	for (i = 0; i < mf_device_count(); i++) {
+		const struct mf_device *d = mf_device(i);
+		if (d->problem != NULL)
+			printf("BMMainframe: %03X (%s) is off: %s\n", d->address, d->type, d->problem);
+	}
+	terminals_start(host_option_int("screen_terminals", LOCAL_TERMINALS));
+	if (bmmainframe_setting_on("tn3270", TRUE))
+		terminals_listen(host_option_int("tn3270_port", 3270));
+	publish_devices();
+	bmmainframe_screen_copy(TRUE);
+	if (bmmainframe_setting_on("autoipl", TRUE)) {
+		ipl_pending = TRUE;
+		ipl_deadline = host_time() + 30.0;
+	}
 	return 0;
 }
 
-static void publish_media(void);
-
-void bmadam_restart_machine(void)
+static unsigned ipl_address(void)
 {
-	bmadam_release_keys();
+	return (unsigned) strtoul(bmmainframe_option("ipl", "0"), NULL, 16);
+}
+
+int bmmainframe_ipl(void)
+{
+	char text[60];
+	unsigned address = ipl_address();
+	ipl_pending = FALSE;
+	shutdown_new_system();
+	status_text[0] = '\0';
+	bmmainframe_release_keys();
+	set_clock();
+	if (address == 0)
+		address = mf_ipl_address();
+	if (mf_ipl(address) != 0) {
+		snprintf(text, sizeof text, "Can't IPL from %03X", address);
+		printf("BMMainframe: %s\n", text);
+		osd_notify(text);
+		return -1;
+	}
+	printf("BMMainframe: IPL from %03X\n", address);
+	return 0;
+}
+
+/* The first IPL waits for the network's clock: the mainframe takes its time
+   from it once. */
+static void check_ipl(void)
+{
+	int minute;
+	unsigned retry;
+	enum host_clock_state clock;
+	if (!ipl_pending)
+		return;
+	clock = host_clock_status(&minute, &retry);
+	if (clock != HOST_CLOCK_OFF && minute < 0 && host_time() < ipl_deadline) {
+		strcpy(status_text, "Getting the time");
+		return;
+	}
+	bmmainframe_ipl();
+}
+
+void bmmainframe_restart_machine(void)
+{
+	bmmainframe_release_keys();
 	if (start_machine() != 0)
 		osd_message(error_text, TRUE);
 }
 
-/* The other profile's cartridge and media go first: start_machine() puts the
-   new one's in. Closing the files saves what the machine wrote to them. */
-void bmadam_profile_changed(void)
+void bmmainframe_profile_changed(void)
 {
-	int d;
-	bmadam_release_keys();
-	for (d = 0; d < ADAM_DRIVES; d++)
-		adam_media_insert(d, NULL);
-	adam_cartridge_insert(NULL);
-	bmadam_reload_palette();
+	bmmainframe_release_keys();
+	bmmainframe_reload_palette();
 	if (start_machine() != 0)
 		osd_notify(error_text);
-	bmadam_reload_joysticks();
-	publish_media();
 }
 
-void bmadam_power_cycle(void)
+int bmmainframe_submit(const char *path)
 {
-	bmadam_release_keys();
-	adam_reset(FALSE, TRUE);
+	char text[80];
+	const char *slash = strrchr(path, '/');
+	int ok = mf_state() == MF_RUNNING && mf_submit(path) == 0;
+	if (ok)
+		snprintf(text, sizeof text, "In the card reader: %.28s", slash ? slash + 1 : path);
+	else
+		snprintf(text, sizeof text, "%s", mf_state() != MF_RUNNING ? "The mainframe isn't running"
+		                                                         : "The card reader can't take it");
+	printf("BMMainframe: %s\n", text);
+	osd_notify(text);
+	return ok ? 0 : -1;
 }
 
-void bmadam_reset(int game)
+/* ---- Tapes ----------------------------------------------------------------- */
+
+static const char *name_of(const char *path)
 {
-	bmadam_release_keys();
-	adam_reset(game, FALSE);
+	const char *slash = strrchr(path, '/');
+	return slash != NULL ? slash + 1 : path;
 }
 
-int bmadam_set_cartridge(const char *path)
+int bmmainframe_mount(int n, const char *path)
 {
-	if (path == NULL) {
-		adam_cartridge_insert(NULL);
-		bmadam_save_setting("cartridge", "");
-		adam_reset(FALSE, TRUE);
-		return 0;
+	char text[100];
+	const char *why;
+	if (n < 0)
+		n = mf_empty_drive();
+	why = n < 0 ? "there is no empty tape drive" : mf_mount(n, path);
+	if (why == NULL)
+		snprintf(text, sizeof text, "On tape drive %03X: %.30s", mf_device(n)->address, name_of(path));
+	else
+		snprintf(text, sizeof text, "%.30s: %s", name_of(path), why);
+	printf("BMMainframe: %s%s\n", text, why != NULL ? "" : mf_tape_writable(n) ? " (can be written)"
+	                                                                          : " (read only)");
+	osd_notify(text);
+	publish_devices();
+	return why == NULL ? 0 : -1;
+}
+
+const char *bmmainframe_make_disk(int n, const struct disk_model *m, const char *volser,
+                                  int (*progress)(int percent))
+{
+	char path[MF_PATH];
+	const char *why;
+	unsigned address = mf_device(n)->address;
+	snprintf(path, sizeof path, "%s", mf_device(n)->path);
+	why = mf_make_disk(n, m, volser, progress);
+	printf("BMMainframe: blank disk %s (%03X, %s): %s\n", path, address, m->name,
+	       why != NULL ? why : "made");
+	publish_devices();
+	return why;
+}
+
+void bmmainframe_unmount(int n)
+{
+	printf("BMMainframe: tape drive %03X unloaded\n", mf_device(n)->address);
+	mf_unmount(n);
+	publish_devices();
+}
+
+/* The system is done with a tape. */
+static void check_tapes(void)
+{
+	char path[MF_PATH], text[80];
+	int n;
+	while ((n = mf_unloaded(path)) >= 0) {
+		snprintf(text, sizeof text, "Off tape drive %03X: %.30s", mf_device(n)->address, name_of(path));
+		printf("BMMainframe: %s\n", text);
+		osd_notify(text);
+		publish_devices();
 	}
-	if (adam_cartridge_insert(path) != 0)
+}
+
+/* ---- Shutting down ------------------------------------------------------------ */
+
+static int power_off_after;
+
+int bmmainframe_shut_down(int power_off)
+{
+	if (shutdown_start() != 0)
 		return -1;
-	bmadam_save_setting("cartridge", path);
-	/* The cartridge starts: a ColecoVision from power on, an ADAM with
-	   its game reset (the computer reset starts SmartWriter). */
-	adam_reset(TRUE, bmadam_colecovision());
+	power_off_after = power_off;
+	printf("BMMainframe: shutting the system down\n");
+	strcpy(status_text, "Shutting down");
+	bmmainframe_show_terminal(0);
 	return 0;
 }
 
-int bmadam_set_media(int drive, const char *path)
+void bmmainframe_stop_shut_down(void)
 {
-	if (drive < 0 || drive >= ADAM_DRIVES)
-		return -1;
-	if (path == NULL) {
-		adam_media_insert(drive, NULL);
-		bmadam_save_setting(media_setting(drive), "");
-		return 0;
+	shutdown_cancel();
+	status_text[0] = '\0';
+}
+
+static void check_shutdown(void)
+{
+	char text[80];
+	switch (shutdown_step()) {
+	case SHUTDOWN_NOTHING: return;
+	case SHUTDOWN_DONE:
+		printf("BMMainframe: the system is shut down\n");
+		osd_notify("The system is shut down");
+		if (power_off_after)
+			bmmainframe_request_power(TRUE);
+		break;
+	case SHUTDOWN_FAILED:
+		snprintf(text, sizeof text, "Not shut down. %s: see the console", shutdown_problem());
+		printf("BMMainframe: %s\n", text);
+		osd_notify(text);
+		break;
 	}
-	if (adam_media_insert(drive, path) != 0)
-		return -1;
-	bmadam_save_setting(media_setting(drive), path);
-	return 0;
+	status_text[0] = '\0';
 }
 
 /* ---- Speed --------------------------------------------------------------- */
 
-static int speed_percent = 100;
+static double mips;
+static int cpu_busy;                   /* percent */
 
-int bmadam_speed_percent(void)
+double bmmainframe_mips(void)
 {
-	return speed_percent;
+	return mips;
+}
+
+int bmmainframe_cpu_busy(void)
+{
+	return cpu_busy;
+}
+
+static void measure_speed(double seconds)
+{
+	static uint64_t last_run;
+	static double last_idle;
+	uint64_t run = simh_instructions();
+	double idle = simh_idle_seconds(), busy = seconds - (idle - last_idle);
+	cpu_busy = (int) (busy / seconds * 100.0 + 0.5);
+	if (cpu_busy < 0)
+		cpu_busy = 0;
+	if (cpu_busy > 100)
+		cpu_busy = 100;
+	/* Of the time it worked: waiting is not slow. */
+	if (busy > 0.05 * seconds)
+		mips = (run - last_run) / busy / 1e6;
+	last_run = run;
+	last_idle = idle;
 }
 
 /* The log's line about the card and USB sticks, for each 10 seconds in which
    they were used (the counts are circle_fatfs_sectorcache_patch.diff's; not
    in the PC simulator). The log's own few writes don't make a line by
    themselves, or it would never stop. From BMAtariST, through BMTRS80. */
-#ifndef BMADAM_HOST_LIBC
+/* How often the disks' tracks were in memory, for the log. */
+static void report_disks(double now)
+{
+	static unsigned long last_asked, last_found;
+	static double since;
+	unsigned long asked, found;
+	unsigned mb;
+	if (now - since < 10.0)
+		return;
+	diskcache_stats(&asked, &found, &mb);
+	if (asked - last_asked > 100)
+		printf("disks: %lu tracks, %lu of them in memory; %u MB kept; the CPU %d%% busy, %.1f MIPS\n",
+		       asked - last_asked, found - last_found, mb, cpu_busy, mips);
+	last_asked = asked;
+	last_found = found;
+	since = now;
+}
+
+#ifndef BMMAINFRAME_HOST_LIBC
 void fatfs_disk_stats(unsigned long long stats[9]);
 
 static void report_card(double now)
 {
 	static unsigned long long last[9];
 	static double since;
-	static int slowest_second = 1000;
 	unsigned long long total[9], d[9];
 	int i;
-	if (speed_percent > 0 && speed_percent < slowest_second)
-		slowest_second = speed_percent;
 	if (now - since < 10.0)
 		return;
 	fatfs_disk_stats(total);
@@ -372,11 +588,10 @@ static void report_card(double now)
 	if (d[2] != 0 || d[4] > 10)
 		printf("card: %llu reads (%llu cached), %llu KB in %.2f s; "
 		       "%llu writes (%llu of one sector), %llu KB in %.2f s, slowest %.0f ms; "
-		       "the machine at %d%% or more\n",
+		       "the CPU %d%% busy, %.1f MIPS\n",
 		       d[0], d[1], d[2] / 2, d[3] / 1e6,
-		       d[4], d[5], d[6] / 2, d[7] / 1e6, total[8] / 1e3, slowest_second);
+		       d[4], d[5], d[6] / 2, d[7] / 1e6, total[8] / 1e3, cpu_busy, mips);
 	since = now;
-	slowest_second = 1000;
 }
 #else
 static void report_card(double now)
@@ -389,52 +604,62 @@ static void report_card(double now)
 
 static int da_enabled = -1;
 
-int bmadam_disk_activity(void)
+int bmmainframe_disk_activity(void)
 {
 	if (da_enabled < 0)
 		da_enabled = host_option_int("disk_activity", 1) != 0;
 	return da_enabled;
 }
 
-void bmadam_set_disk_activity(int on)
+void bmmainframe_set_disk_activity(int on)
 {
 	da_enabled = on != 0;
 }
 
+static int disk_light;
+
+int bmmainframe_disk_light(void)
+{
+	return disk_light;
+}
+
+static void check_disk_light(void)
+{
+	static unsigned last;
+	static double lit_until;
+	unsigned now = mf_disk_activity();
+	if (now != last)
+		lit_until = host_time() + 0.1;
+	last = now;
+	disk_light = host_time() < lit_until;
+}
+
 /* ---- Files ---------------------------------------------------------------- */
 
-/* What the ADAM writes goes straight to the files; the Pi can be switched
-   off at any time, so everything is pushed out to the card once a
-   second. */
+/* The mainframe's disks are written a track at a time, in memory first. The
+   Pi can be switched off at any time, so everything is pushed out to the card
+   once a second. */
 static void sync_files(void)
 {
-	int fd;
-	adam_media_flush();
+	static int failed;
+	int fd, bad = mf_save() != 0;
+	if (bad && !failed)
+		osd_notify("Can't write to the card!");
+	failed = bad;
 	fflush(NULL);
-	for (fd = 3; fd < 30; fd++)
+	for (fd = 3; fd < 100; fd++)
 		fsync(fd);
 }
 
 /* ---- Starting a file ------------------------------------------------------ */
 
-static int has_ext(const char *path, const char *ext)
-{
-	const char *dot = strrchr(path, '.');
-	return dot != NULL && strcasecmp(dot, ext) == 0;
-}
-
-static int is_cartridge(const char *path)
-{
-	return has_ext(path, ".col") || has_ext(path, ".rom") || has_ext(path, ".bin");
-}
-
 /* A file on a USB stick comes from the web UI as the stick's own path
-   ("USB:/x.dsk"); it goes in as the card's folder for the stick
-   ("/USB:/x.dsk", fswrap.c), as the menu has it, so bmadam.cfg names it
+   ("USB:/x.jcl"); it is used as the card's folder for the stick
+   ("/USB:/x.jcl", fswrap.c), as the menu has it, so bmmainframe.cfg names it
    the same way. */
 static const char *image_path(const char *path)
 {
-	static char usb_path[BMADAM_MEDIA_PATH_MAX];
+	static char usb_path[620];
 	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
 		snprintf(usb_path, sizeof usb_path, "/%s", path);
 		return usb_path;
@@ -442,202 +667,70 @@ static const char *image_path(const char *path)
 	return path;
 }
 
-/* The web UI's "start this file": a cartridge goes in the slot and starts;
-   a disk goes in drive 1, or a data pack in the data drive, and the ADAM
-   starts from it (its computer reset). */
+/* The web UI's "start this file": a job goes in the card reader, a
+   tape on an empty drive, a configuration file is the system to run from now on. */
 static void autostart(const char *path)
 {
 	path = image_path(path);
 	printf("Web UI: starting %s\n", path);
-	if (is_cartridge(path)) {
-		if (bmadam_set_cartridge(path) != 0)
-			osd_notify("That isn't a cartridge");
+	if (has_ext(path, ".cnf")) {
+		bmmainframe_save_setting("system", path);
+		bmmainframe_release_keys();
+		if (start_machine() != 0)
+			osd_notify(error_text);
 		return;
 	}
-	if (has_ext(path, ".dsk") || has_ext(path, ".ddp")) {
-		int drive = has_ext(path, ".ddp") ? ADAM_TAPE_DRIVE : 0;
-		if (bmadam_colecovision()) {
-			osd_notify("A ColecoVision has no drives: choose the ADAM (F12, Machine)");
-			return;
-		}
-		if (bmadam_set_media(drive, path) != 0) {
-			osd_notify("Cannot open that disk image");
-			return;
-		}
-		bmadam_reset(FALSE);
-		osd_notify(drive == 0 ? "Starting from the disk in drive 1"
-		                      : "Starting from the data pack");
+	if (has_ext(path, ".het") || has_ext(path, ".aws")) {
+		bmmainframe_mount(-1, path);
 		return;
 	}
-	printf("Web UI: %s is not a cartridge, disk or data pack\n", path);
-	osd_notify("Only cartridges, disks and data packs can be started");
+	bmmainframe_submit(path);
 }
 
-/* ---- The web UI's drives and cartridge slot ------------------------------- */
+/* ---- The web UI's list of devices ------------------------------------------- */
 
-/* What is in them, for the web UI's core: copied under a lock, after each
-   change it asks for and once a second. */
-static char media_path[BMADAM_MEDIA_SLOTS][BMADAM_MEDIA_PATH_MAX];
-static int drives_connected;
-static char media_lock;
-_Static_assert(BMADAM_SLOT_DATA_DRIVE == ADAM_TAPE_DRIVE && BMADAM_SLOT_CARTRIDGE == ADAM_DRIVES,
-               "web_media.h's slots");
+/* Copied under a lock, for its core. */
+static struct bmmainframe_web_device web_devices[MF_DEVICES];
+static int web_device_n;
+static char web_lock;
 
-static void lock_media(void)
+static void lock_devices(void)
 {
-	while (__atomic_test_and_set(&media_lock, __ATOMIC_ACQUIRE))
+	while (__atomic_test_and_set(&web_lock, __ATOMIC_ACQUIRE))
 		;
 }
 
-static void unlock_media(void)
+static void unlock_devices(void)
 {
-	__atomic_clear(&media_lock, __ATOMIC_RELEASE);
+	__atomic_clear(&web_lock, __ATOMIC_RELEASE);
 }
 
-static const char *slot_path(int slot)
-{
-	return slot == BMADAM_SLOT_CARTRIDGE ? adam_cartridge_path() : adam_media_path(slot);
-}
-
-static void publish_media(void)
+static void publish_devices(void)
 {
 	int i;
-	lock_media();
-	for (i = 0; i < BMADAM_MEDIA_SLOTS; i++) {
-		const char *path = slot_path(i);
-		/* A stick's folder under the card's root: the stick's own path. */
-		if (strncasecmp(path, "/USB", 4) == 0 && strchr(path, ':') != NULL)
-			path++;
-		snprintf(media_path[i], sizeof media_path[i], "%s", path);
+	lock_devices();
+	web_device_n = mf_is_on() ? mf_device_count() : 0;
+	for (i = 0; i < web_device_n; i++) {
+		const struct mf_device *d = mf_device(i);
+		const char *slash = strrchr(d->path, '/');
+		struct bmmainframe_web_device *w = &web_devices[i];
+		w->address = d->address;
+		snprintf(w->type, sizeof w->type, "%s", d->type);
+		snprintf(w->file, sizeof w->file, "%.63s", slash ? slash + 1 : d->path);
+		snprintf(w->problem, sizeof w->problem, "%s", d->problem ? d->problem : "");
 	}
-	drives_connected = adam_running() && !adam_is_colecovision();
-	unlock_media();
+	unlock_devices();
 }
 
-int bmadam_media_status(int slot, char path[BMADAM_MEDIA_PATH_MAX])
+int bmmainframe_web_device(int n, struct bmmainframe_web_device *device)
 {
-	int connected;
-	lock_media();
-	strcpy(path, media_path[slot]);
-	connected = drives_connected || slot == BMADAM_SLOT_CARTRIDGE;
-	unlock_media();
-	return connected;
-}
-
-/* PATH from the card's top folder on, which is also the current one:
-   "SD:/x.dsk", "/x.dsk" and "./x.dsk" are all "x.dsk". */
-static const char *path_on_card(const char *path)
-{
-	if (strncasecmp(path, "SD:", 3) == 0)
-		path += 3;
-	while (path[0] == '/' || (path[0] == '.' && path[1] == '/'))
-		path++;
-	return path;
-}
-
-/* Whether two names are the same file (capitals don't count in FAT). */
-static int same_image(const char *a, const char *b)
-{
-	a = path_on_card(a);
-	return *a != '\0' && strcasecmp(a, path_on_card(b)) == 0;
-}
-
-static enum bmadam_media_result change_media(int slot, const char *path)
-{
-	char before[ADAM_DRIVES][BMADAM_MEDIA_PATH_MAX];
-	int d;
-	if (path[0] == '\0') {
-		printf("Web UI: taking out what is in slot %d\n", slot + 1);
-		if (slot == BMADAM_SLOT_CARTRIDGE)
-			bmadam_set_cartridge(NULL);
-		else
-			bmadam_set_media(slot, NULL);
-		return BMADAM_MEDIA_DONE;
-	}
-	if (slot == BMADAM_SLOT_CARTRIDGE ? !is_cartridge(path)
-	    : !has_ext(path, slot == BMADAM_SLOT_DATA_DRIVE ? ".ddp" : ".dsk")) {
-		printf("Web UI: %s doesn't go in there\n", path);
-		return BMADAM_MEDIA_WRONG_KIND;
-	}
-	if (!adam_running() || (slot != BMADAM_SLOT_CARTRIDGE && adam_is_colecovision()))
-		return BMADAM_MEDIA_NO_DRIVE;
-	path = image_path(path);
-	printf("Web UI: inserting %s in slot %d\n", path, slot + 1);
-	if (slot == BMADAM_SLOT_CARTRIDGE)
-		return bmadam_set_cartridge(path) == 0 ? BMADAM_MEDIA_DONE : BMADAM_MEDIA_UNREADABLE;
-	/* From another drive it is moved: two drives writing to one file would
-	   spoil it. */
-	for (d = 0; d < ADAM_DRIVES; d++) {
-		before[d][0] = '\0';
-		if (d != slot && same_image(path, adam_media_path(d))) {
-			snprintf(before[d], sizeof before[d], "%s", adam_media_path(d));
-			bmadam_set_media(d, NULL);
-		}
-	}
-	if (bmadam_set_media(slot, path) == 0)
-		return BMADAM_MEDIA_DONE;
-	printf("Web UI: cannot use %s\n", path);
-	for (d = 0; d < ADAM_DRIVES; d++)
-		if (before[d][0] != '\0')
-			bmadam_set_media(d, before[d]);
-	return BMADAM_MEDIA_UNREADABLE;
-}
-
-/* The request is made and collected on core 0 and done on the emulator's,
-   as the screen captures' (screen_capture.c). */
-enum {
-	MEDIA_IDLE, MEDIA_CLAIMED, MEDIA_QUEUED, MEDIA_WORKING, MEDIA_FINISHED, MEDIA_ABANDONED
-};
-static int media_state;
-static int request_slot;
-static char request_path[BMADAM_MEDIA_PATH_MAX];
-static enum bmadam_media_result request_result;
-
-static int change_media_state(int from, int to)
-{
-	return __atomic_compare_exchange_n(&media_state, &from, to, 0,
-	                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-}
-
-int bmadam_request_media(int slot, const char *path)
-{
-	if (slot < 0 || slot >= BMADAM_MEDIA_SLOTS
-	    || !change_media_state(MEDIA_IDLE, MEDIA_CLAIMED))
-		return FALSE;
-	request_slot = slot;
-	snprintf(request_path, sizeof request_path, "%s", path);
-	__atomic_store_n(&media_state, MEDIA_QUEUED, __ATOMIC_RELEASE);
-	return TRUE;
-}
-
-enum bmadam_media_result bmadam_media_request_result(int timeout)
-{
-	for (;;) {
-		int state = __atomic_load_n(&media_state, __ATOMIC_ACQUIRE);
-		if (state == MEDIA_FINISHED) {
-			enum bmadam_media_result result = request_result;
-			__atomic_store_n(&media_state, MEDIA_IDLE, __ATOMIC_RELEASE);
-			return result;
-		}
-		if (!timeout)
-			return BMADAM_MEDIA_PENDING;
-		if (state == MEDIA_IDLE || state == MEDIA_ABANDONED
-		    || (state == MEDIA_QUEUED && change_media_state(state, MEDIA_IDLE))
-		    || (state == MEDIA_WORKING && change_media_state(state, MEDIA_ABANDONED)))
-			return BMADAM_MEDIA_TIMED_OUT;
-	}
-}
-
-static void do_media_request(void)
-{
-	if (!change_media_state(MEDIA_QUEUED, MEDIA_WORKING))
-		return;
-	request_result = updating ? BMADAM_MEDIA_UPDATING
-	                          : change_media(request_slot, request_path);
-	publish_media();
-	/* Given up on meanwhile: nobody collects it. */
-	if (!change_media_state(MEDIA_WORKING, MEDIA_FINISHED))
-		__atomic_store_n(&media_state, MEDIA_IDLE, __ATOMIC_RELEASE);
+	int ok;
+	lock_devices();
+	ok = n >= 0 && n < web_device_n;
+	if (ok)
+		*device = web_devices[n];
+	unlock_devices();
+	return ok;
 }
 
 /* ---- Requests from the web UI ------------------------------------------ */
@@ -647,13 +740,13 @@ static volatile int request_coldstart = FALSE;
 static char autostart_path[600];
 static volatile int request_autostart = FALSE;
 
-void bmadam_request_power(int power_off)
+void bmmainframe_request_power(int power_off)
 {
 	request_power = power_off ? 1 : 0;
 }
 
 /* Called by the web UI. */
-void bmadam_request_coldstart(void)
+void bmmainframe_request_coldstart(void)
 {
 	request_coldstart = TRUE;
 }
@@ -669,16 +762,16 @@ void emu_autostart_interrupt(const char *path)
 	request_autostart = TRUE;
 }
 
-int bmadam_pending_requests(void)
+int bmmainframe_pending_requests(void)
 {
 	return request_power >= 0 || request_coldstart || request_autostart
-	       || __atomic_load_n(&media_state, __ATOMIC_ACQUIRE) == MEDIA_QUEUED
-	       || bmadam_profile_request_pending();
+	       || bmmainframe_profile_request_pending();
 }
 
 static void power(int off)
 {
 	printf("%s\n", off ? "Shutting down" : "Rebooting");
+	mf_power_off();
 	sync_files();
 	host_tcp_close_all();
 	if (off)
@@ -689,9 +782,8 @@ static void power(int off)
 
 static void handle_requests(void)
 {
-	bmadam_do_captures();
-	do_media_request();
-	bmadam_do_profile_request(PROFILES_PLAYING);
+	bmmainframe_do_captures();
+	bmmainframe_do_profile_request(PROFILES_PLAYING);
 	if (request_autostart) {
 		__sync_synchronize();
 		autostart(autostart_path);
@@ -699,8 +791,8 @@ static void handle_requests(void)
 	}
 	if (request_coldstart) {
 		request_coldstart = FALSE;
-		printf("Web UI: restart\n");
-		bmadam_power_cycle();
+		printf("Web UI: IPL\n");
+		bmmainframe_ipl();
 	}
 	if (request_power >= 0) {
 		int off = request_power;
@@ -710,7 +802,7 @@ static void handle_requests(void)
 }
 
 /* The updater takes the screen, before the machine starts, or gives it back. */
-void bmadam_updating(int on)
+void bmmainframe_updating(int on)
 {
 	updating = on;
 	clear_framebuffer();
@@ -719,27 +811,31 @@ void bmadam_updating(int on)
 
 static double last_sync_time;
 
-void bmadam_idle(void)
+void bmmainframe_idle(void)
 {
 	double now = host_time();
 	if (updating) {
-		bmadam_refuse_captures();
-		do_media_request();
-		bmadam_do_profile_request(PROFILES_UPDATING);
+		bmmainframe_refuse_captures();
+			bmmainframe_do_profile_request(PROFILES_UPDATING);
 		if (request_power >= 0)
 			power(request_power);
 		return;
 	}
-	bmadam_feed_silence();
+	/* The mainframe runs on behind a menu; most of a frame, so that the menu
+	   still answers at once. */
+	mf_run(now + SLICE * 0.75);
+	terminals_network();
+	check_tapes();
+	check_shutdown();
+	bmmainframe_feed_sound();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
 		sync_files();
-		bmadam_check_usb_sticks();
-		publish_media();
+		bmmainframe_check_usb_sticks();
 	}
 	/* The picture is still there under a menu, which needn't close. */
-	bmadam_do_captures();
-	bmadam_do_profile_request(PROFILES_IN_MENU);
+	bmmainframe_do_captures();
+	bmmainframe_do_profile_request(PROFILES_IN_MENU);
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -749,145 +845,148 @@ void bmadam_idle(void)
 static void show_network_address(void)
 {
 	static int shown;
-	char address[32];
-	if (shown || !bmadam_setting_on("webui", TRUE))
+	char address[32], text[96];
+	if (shown || !host_network_address(address, sizeof(address)))
 		return;
-	if (host_network_address(address, sizeof(address))) {
-		char text[96];
-		if (!bmadam_colecovision() && bmadam_setting_on("fujinet", FALSE))
-			/* Where FujiNet-PC connects ([BOIP] host= and port=). */
-			snprintf(text, sizeof(text), "FujiNet: %s:%d", address,
-			         host_option_int("fujinet_port", 9997));
-		else
-			snprintf(text, sizeof(text), "Web UI: http://%s/", address);
-		printf("BMAdam: %s\n", text);
-		osd_notify(text);
-		shown = TRUE;
-	}
+	shown = TRUE;
+	if (bmmainframe_setting_on("tn3270", TRUE))
+		printf("BMMainframe: 3270 terminals: %s:%d\n", address, host_option_int("tn3270_port", 3270));
+	if (!bmmainframe_setting_on("webui", TRUE))
+		return;
+	snprintf(text, sizeof(text), "Web UI: http://%s/", address);
+	printf("BMMainframe: %s\n", text);
+	osd_notify(text);
 }
 
-/* FujiNet-PC connecting or going away, once a second: said on screen. */
-static void check_fujinet(void)
+/* The terminals' alarms, and the mainframe stopping by itself. */
+static void check_alarms(void)
 {
-	static int was;
-	int now = adam_fujinet_connected();
-	if (now == was)
-		return;
-	was = now;
-	printf("BMAdam: FujiNet %s\n", now ? "connected" : "disconnected");
-	osd_notify(now ? "FujiNet connected" : "FujiNet disconnected");
+	static unsigned rung[SHOWN_TERMINALS];
+	static enum mf_state last;
+	enum mf_state now = mf_state();
+	int n;
+	for (n = 0; n < terminals_shown(); n++) {
+		if (terminal(n)->alarms != rung[n] && terminal(n)->alarms != 0)
+			bmmainframe_beep();
+		rung[n] = terminal(n)->alarms;
+	}
+	if (now != last && last == MF_RUNNING && (now == MF_STOPPED || now == MF_FAILED)) {
+		unsigned psw[2];
+		mf_psw(psw);
+		printf("BMMainframe: stopped, PSW %08X %08X\n", psw[0], psw[1]);
+		osd_notify("The mainframe has stopped");
+	}
+	last = now;
 }
 
-/* The machine can't start: says why. The menu (F12) still works, and the web
-   UI, to copy the ROMs to the card. */
+/* The mainframe can't be switched on: says why. The menu still works, and the
+   web UI, to copy a system to the card. */
 static void stopped(const char *why)
 {
-	char text[320];
-	snprintf(text, sizeof text, "%s.\n\nCopy the ROM files to the card (with the web UI, or "
-	         "in a computer), then reboot. F12 opens the menu.", why);
-	printf("BMAdam: %s\n", why);
+	char text[400];
+	snprintf(text, sizeof text, "%s.\n\nCopy a system (its configuration, .cnf, and disk images) "
+	         "to a folder in " SYSTEMS_FOLDER " on the card, with the web UI or in a computer, then "
+	         "reboot. Pause or Ctrl+F12 opens the menu.", why);
+	printf("BMMainframe: %s\n", why);
 	for (;;) {
 		osd_open();
 		osd_message(text, FALSE);
-		while (!bmadam_read_input()) {
-			bmadam_idle();
+		while (!bmmainframe_read_input()) {
+			bmmainframe_idle();
 			handle_requests();
 			host_video_present(TRUE);
-			if (adam_running()) {   /* another profile's can */
+			if (mf_is_on()) {       /* another profile's can */
 				osd_close();
 				return;
 			}
 		}
 		osd_close();
-		bmadam_menu();
-		if (adam_running())
+		bmmainframe_menu();
+		if (mf_is_on())
 			return;
 	}
 }
 
-void bmadam_main(void)
+void bmmainframe_main(void)
 {
 	int pitch;
-	double last_second, frame_due = 0.0;
-	unsigned frames_at_second;
+	double last_second;
 
-	if (host_video_init(BMADAM_FB_W, BMADAM_FB_H, &fb_pixels, &pitch) != 0) {
-		printf("BMAdam: no display\n");
+	if (host_video_init(BMMAINFRAME_FB_W, BMMAINFRAME_FB_H, &fb_pixels, &pitch) != 0) {
+		printf("BMMainframe: no display\n");
 		for (;;)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
-	bmadam_profiles_start();
+	bmmainframe_profiles_start();
 	clear_framebuffer();
-	bmadam_screen_init(fb_pixels, fb_pitch_px);
+	bmmainframe_screen_init(fb_pixels, fb_pitch_px);
 	apply_view();
-	host_display_match_rate(adam_rate());
-	measure_refresh_rate();
+	host_display_match_rate(60.0);
+	host_video_present(TRUE);
 
-	bmadam_sound_open();
+	bmmainframe_sound_open();
 	/* An update waiting on the card shows its screen before the machine starts,
 	   and reboots if it is installed. */
 	update_run_if_pending();
+	{
+		size_t size = 0;
+		void *memory = host_cache_memory(&size);
+		diskcache_init(memory, size);
+		printf("BMMainframe: %u MB to keep disk tracks in\n", memory != NULL ? (unsigned) (size >> 20) : 0);
+	}
 	if (start_machine() != 0)
 		stopped(error_text);
 	apply_view();
-	publish_media();
-	if (bmadam_profiles_message()[0] != '\0')
-		osd_notify(bmadam_profiles_message());
+	if (bmmainframe_profiles_message()[0] != '\0')
+		osd_notify(bmmainframe_profiles_message());
 
 	last_second = host_time();
-	frames_at_second = adam_frames();
 	for (;;) {
-		double now;
+		double now = host_time();
+		int changed;
 
-		if (bmadam_read_input()) {
-			bmadam_release_keys();
-			bmadam_menu();
+		if (bmmainframe_read_input()) {
+			bmmainframe_release_keys();
+			bmmainframe_menu();
 			apply_view();
-			bmadam_screen_copy(TRUE);
-			frame_due = 0.0;
-			last_second = host_time();
-			frames_at_second = adam_frames();
+			bmmainframe_screen_copy(TRUE);
+			host_video_present(TRUE);
+			now = last_second = host_time();
+			measure_speed(1.0);
 		}
 
-		/* A frame: the machine runs until its next vertical retrace. */
-		adam_run_frame();
-		bmadam_sound_frame();
+		check_ipl();
+		if (mf_run(now + SLICE) != MF_RUNNING) {
+			/* The terminals can still be typed on. */
+			simh_run_devices(200);
+			host_video_present(TRUE);
+		}
+		terminals_network();
+		check_tapes();
+		check_shutdown();
+		check_alarms();
+		check_disk_light();
+		bmmainframe_feed_sound();
 
-		if (!osd_view) {
-			int w, h;
-			double aspect;
-			bmadam_screen_copy(FALSE);
-			bmadam_screen_view(&w, &h, &aspect);
-			bmadam_draw_disk_activity(fb_pixels, fb_pitch_px, w, h);
-			if (osd_draw_notification(fb_pixels, fb_pitch_px, w, h))
-				bmadam_screen_dirty_bottom();
+		changed = bmmainframe_screen_copy(FALSE);
+		if (osd_draw_notification(fb_pixels, fb_pitch_px, BMMAINFRAME_PICTURE_W,
+		                          BMMAINFRAME_PICTURE_H)) {
+			bmmainframe_screen_dirty_bottom();
+			changed = TRUE;
 		}
-		host_video_present(vsync_lock);
-		if (!vsync_lock) {
-			/* Paced by the clock instead. */
-			double period = 1.0 / adam_rate();
-			now = host_time();
-			if (frame_due == 0.0 || now - frame_due > 0.25)
-				frame_due = now;
-			frame_due += period;
-			if (frame_due > now)
-				host_sleep_us((unsigned) ((frame_due - now) * 1000000.0));
-		}
+		if (changed)
+			host_video_present(FALSE);
 
 		now = host_time();
 		if (now - last_second >= 1.0) {
-			speed_percent = (int) ((adam_frames() - frames_at_second) / (now - last_second)
-			                       / adam_rate() * 100.0 + 0.5);
+			measure_speed(now - last_second);
+			report_disks(now);
 			report_card(now);
 			last_second = now;
-			frames_at_second = adam_frames();
-			match_display_rate();
 			sync_files();
-			bmadam_check_usb_sticks();
-			publish_media();
+			bmmainframe_check_usb_sticks();
 			show_network_address();
-			check_fujinet();
 		}
 		handle_requests();
 	}

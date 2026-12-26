@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [pi0, pi2, pi3, pi4, pi5]
+        board: [pi4, pi5]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,7 +75,7 @@ jobs:
       - name: Cache Arm GNU Toolchain
         uses: actions/cache@v6
         with:
-          path: ~/.cache/bmadam/toolchains
+          path: ~/.cache/bmmainframe/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
       - name: Build ${{ matrix.board }}
@@ -122,12 +122,12 @@ jobs:
         run: ./check_release_files.sh --release
 
       - name: Zip the SD card files
-        run: cd build/sdcard && zip -r "../../bmadam-${{ github.ref_name }}.zip" .
+        run: cd build/sdcard && zip -r "../../bmmainframe-${{ github.ref_name }}.zip" .
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          name: BMAdam ${{ github.ref_name }}
-          files: bmadam-${{ github.ref_name }}.zip
+          name: BMMainframe ${{ github.ref_name }}
+          files: bmmainframe-${{ github.ref_name }}.zip
           generate_release_notes: false
           draft: true

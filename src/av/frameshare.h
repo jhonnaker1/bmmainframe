@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Shares the drawing of a frame between cores: the core that owns the
 // frame (core 1, the emulator's) and helper cores (2 and 3), for smooth
@@ -46,8 +46,8 @@
 // On a PC (tools/pi4scaler) waiting yields the thread instead.
 //
 
-#ifndef BMADAM_AV_FRAMESHARE_H_
-#define BMADAM_AV_FRAMESHARE_H_
+#ifndef BMMAINFRAME_AV_FRAMESHARE_H_
+#define BMMAINFRAME_AV_FRAMESHARE_H_
 
 #ifdef __circle__
 #include <circle/synchronize.h>

@@ -1,10 +1,11 @@
-# BMAdam
+# BMMainframe
 
-BMAdam is a bare metal Coleco ADAM and ColecoVision emulator for the
-Raspberry Pi. It runs [adamcore](https://github.com/tschak909/adamcore),
-Thomas Cherryhomes's emulator core, directly on the hardware, with no Linux
-underneath, the same way [BMC64](https://github.com/randyrossi/bmc64) does
-for the Commodore 64,
+BMMainframe is a bare metal IBM System/370 mainframe emulator for the Raspberry
+Pi. It runs MVS 3.8j and other systems of the 1970s on Richard Cornwell's
+[IBM 360/370 simulator](https://github.com/rcornwell/sims), directly on the
+hardware, with no Linux underneath, and shows its 3270 terminals on the Pi's
+own screen and keyboard. It is one of a family of such emulators:
+[BMC64](https://github.com/randyrossi/bmc64) for the Commodore 64,
 [BMA800XL](https://github.com/aminch/bma800xl) for the Atari 800XL,
 [BMCoco](https://github.com/jhonnaker1/bmcoco) for the Tandy Color Computer,
 [BMApple2](https://github.com/jhonnaker1/bmapple2) for the Apple II,
@@ -12,160 +13,97 @@ for the Commodore 64,
 [BMTI994A](https://github.com/jhonnaker1/bmti994a) for the TI-99/4A and
 [BMTRS80](https://github.com/jhonnaker1/bmtrs80) for the TRS-80.
 
-BMAdam is based on BMTRS80 and BMTI994A, which come from BMAtariST,
-BMApple2 and BMCoco, which is based on
-[BMA800XL](https://github.com/aminch/bma800xl) by Adam Minchinton, which is
-based on [BMC64](https://github.com/randyrossi/bmc64) by Randy Rossi. The
-emulator is adamcore; the kernel, display, sound, network and web UI come
-from those projects.
+The kernel, display, sound, network and web UI come from those projects, by way
+of BMTRS80 and BMTI994A, which go back to
+[BMA800XL](https://github.com/aminch/bma800xl) by Adam Minchinton and
+[BMC64](https://github.com/randyrossi/bmc64) by Randy Rossi.
 
-**Thanks to [Thomas Cherryhomes](https://github.com/tschak909)**, whose
-[adamcore](https://github.com/tschak909/adamcore) is the emulator BMAdam
-runs: a clean-room Coleco ADAM and ColecoVision core written from Coleco's
-documentation, which made this port possible. Thomas Cherryhomes also
-started [FujiNet](https://fujinet.online/), whose FujiNet-PC BMAdam
-connects to.
+**Thanks to [Richard Cornwell](https://github.com/rcornwell)**, whose
+simulator is the mainframe in BMMainframe. The changes made to it here are
+BMMainframe's ([src/patches/sims](src/patches/sims)): please report problems here,
+not there.
 
-BMAdam wouldn't be possible without the work behind the open source
-projects it builds on. Thanks to their authors and contributors for making
-it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
+- An **IBM System/370** with up to 16 MB, 2311 to 3390 disks, tape drives, card
+  readers and punches, printers and 3270 terminals, set up by a Hercules
+  configuration file
+- **Tapes** (Hercules's `.het` and `.aws`), mounted from the menu or a browser
+- **Shuts MVS down** by itself from the menu, and then the Pi
+- Hercules's uncompressed disk images (CKD), read and written on the SD card
+- **Four 3270 terminals on the screen** (Ctrl+F1 to Ctrl+F4), one of them the
+  operator's console, with x3270's font, in a 3278's green, a 3279's colours,
+  amber or white
+- **More terminals over the network**: x3270 and other TN3270 programs
+- Jobs from the card or a USB stick go in the card reader (F12 is a PF key, so
+  the menu is on **Pause**), or from a browser; the printers' output is in files
+- It IPLs by itself at power on, with the date and time from the network
+- Several systems on one card, and profiles to switch between them
+- Screen captures, a web UI for the card's files, and an updater
 
-- Emulates the **Coleco ADAM** (EOS, SmartWriter, and what starts from its
-  drives) and the **ColecoVision**, each with or without the Opcode Super
-  Game Module, with adamcore's Z80, TMS9928A video and SN76489 sound
-- Disk drives 1 to 4 (`.dsk` images) and the data drive (`.ddp` data
-  packs), read and written as the ADAM does: the computer reset starts the
-  ADAM from them, as the real one does, or SmartWriter
-- ColecoVision cartridges (`.col`, `.rom`, `.bin`), including the big
-  bank switched (MegaCart) homebrew games up to 1 MB
-- Disks, data packs and cartridges on the SD card or on up to three USB
-  sticks (exFAT or FAT)
-- USB keyboards as the ADAM's keyboard (F1 to F6 its Smart Keys); USB
-  gamepads or joysticks wired to the GPIO header as the hand controllers,
-  with the keypad on the gamepad's buttons or the numeric keypad; or the
-  keyboard as hand controller 1 (F11)
-- Profiles: more than one ADAM or ColecoVision on the card, each with its
-  own cartridge, disks and controllers, switched without a reboot
-- Screen captures (Shift+F12), saved on the card
-- Updates itself from a release zip, keeping your files
-- No shutdown needed: just switch it off
-- A menu (F12): cartridge, disks and data pack, the reset switches, ADAM
-  or ColecoVision, the hand controllers, video, sound and network
-- Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
-  browser, start and change disks, data packs and cartridges
-- [FujiNet](https://fujinet.online/): FujiNet-PC on another computer
-  connects over the network and its devices join the ADAM's (its CONFIG
-  program, disks from its SD folder or TNFS servers, network devices)
+## An operating system
 
-## The ROMs
+BMMainframe comes without one: see [docs/MAINFRAMES.txt](docs/MAINFRAMES.txt) for
+what to get and how to put it on the card. Disk images have to be uncompressed.
+Or build MVS 3.8j from IBM's tapes, as was done then: see
+[docs/INSTALLING_MVS.md](docs/INSTALLING_MVS.md).
 
-Coleco's ROMs are copyrighted and not included. Copy your own into the
-card's `roms` folder: the ColecoVision's BIOS (`OS7.ROM`), and for the ADAM
-its `EOS.ROM` and `WRITER.ROM` (SmartWriter), or MAME's `adam` set
-unzipped, which BMAdam reads as it is. A ColecoVision needs only the
-BIOS. See [docs/ROMS.txt](docs/ROMS.txt).
-
-## The drives
-
-The ADAM's disk drives and data drive are devices on AdamNet, its network
-of peripherals. adamcore leaves them to a FujiNet; BMAdam adds them to it
-(a patch, [src/patches](src/patches/README.md)), serving the blocks
-from image files on the card: `.dsk` disk images as ADAM emulators and
-FujiNet keep them (their sectors 5:1 interleaved) and `.ddp` data packs,
-256 blocks of 1K. What the ADAM writes goes straight to the file.
+**Shut the operating system down before switching off.** Unlike the home
+computers of the family, a mainframe keeps things in memory that belong on its
+disks. BMMainframe writes what the mainframe wrote to the card every second.
 
 ## Supported hardware
 
-Every Pi the family runs on: the **Raspberry Pi 4 Model B and Pi 400**
-(`kernel8-rpi4.img`, 64-bit), the **Raspberry Pi 5, Pi 500 and Pi 500+**
-(`kernel_2712.img`, 64-bit), the **Raspberry Pi 3 Model B, B+ and A+ and
-the Pi Zero 2 W** (`kernel8-32.img`), the **Pi 2 Model B** (`kernel7.img`)
-and the **Pi Zero and Zero W** (`kernel.img`). The ADAM's Z80 at 3.58 MHz
-is light work. It has been run on a Pi 5, at full speed; the Pi Zero,
-Zero 2 W, 2, 3 and 4 haven't been tried yet. The menu shows the speed, as a percentage of the real
-machine's. On the Pi 4 and 5 the display runs at the ADAM's 59.92 Hz, and
-the CRT effect and smooth scaling are drawn by the 3D GPU. See
-[docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
-
-## Getting started
-
-1. Format an SD card as FAT32.
-2. Copy the contents of a release zip (or of `build/sdcard/` after building)
-   to the root of the card.
-3. Copy your ROMs to the card's `roms` folder (see above), and disks, data
-   packs and cartridges to the `disks`, `datapacks` and `cartridges`
-   folders.
-4. Boot the Pi with a USB keyboard connected: the ADAM starts SmartWriter.
-   Press **F12** for the menu: *Disks and Data Pack* puts a disk or data
-   pack in and starts the ADAM from it, *Cartridge* starts a cartridge,
-   *Machine* makes it a ColecoVision.
+BMMainframe is made for the **Raspberry Pi 5, Pi 500 and Pi 500+**
+(`kernel_2712.img`) and the **Pi 4 Model B and Pi 400** (`kernel8-rpi4.img`), and
+has been run on a Pi 5 and a Pi 4. The files for the SD card are in the
+[releases](https://github.com/jhonnaker1/bmmainframe/releases). See
+[docs/PI5.md](docs/PI5.md) and [docs/PI4.md](docs/PI4.md).
 
 ## Keys
 
-| Key                  | On the ADAM                                       |
-|----------------------|---------------------------------------------------|
-| F12                  | BMAdam's menu                                     |
-| Shift+F12            | Save a screen capture on the card                 |
-| F11                  | The keyboard is the ADAM's or hand controller 1   |
-| F1 to F6             | The Smart Keys I to VI                            |
-| F7, F8, F9, F10      | WILD CARD, UNDO, MOVE/COPY, STORE/GET             |
-| Home                 | HOME                                              |
-| Insert, Delete, End  | INSERT, DELETE, CLEAR                             |
-| Page Down            | PRINT                                             |
-| Esc                  | ESCAPE/WP                                         |
-| Caps Lock            | LOCK                                              |
-| The numeric keypad   | Hand controller 1's keypad (* and - are *, / and + are #) |
+| Key                     | 3270                                        |
+|-------------------------|---------------------------------------------|
+| F1 to F12               | PF1 to PF12; with Shift PF13 to PF24        |
+| Alt+1, 2, 3             | PA1, PA2, PA3 (also Page Up, Page Down)     |
+| Alt+C, Scroll Lock      | Clear                                       |
+| Esc                     | Reset                                       |
+| Enter, Shift+Enter      | Enter, new line                             |
+| End, Shift+End          | Erase to the end of the field, erase input  |
+| Ctrl+F1 to Ctrl+F6      | Terminal 1 to 4, then the typewriters       |
+| Pause, Ctrl+F12         | BMMainframe's menu                          |
+| Print Screen            | Save a screen capture                       |
 
-The keyboard is hand controller 1 on a ColecoVision and while an ADAM
-runs a cartridge (F11 otherwise): the arrow keys move it, **Space** or
-**Left Ctrl** is the left button, **Left Alt** or **Left Shift** the right
-one, the digits are the keypad, **-** its * and **=** its #. As the ADAM's
-keyboard, the digits press the keypad's too.
-
-Gamepads are the hand controllers: the left stick or D-pad moves, **A** is
-the left button and **B** the right, **X** and **Start** are 1 on the
-keypad, **Y** 2, **L** * and **R** #. **Home**, or **Select+Start**
-together, opens the menu, where the D-pad moves, **A** chooses and **B**
-goes back.
-
-See the [User Guide](docs/USER_GUIDE.md) for all the details, including the
-options in `cmdline.txt` and the GPIO joystick wiring. All the documents are
+See the [User Guide](docs/USER_GUIDE.md) for the rest. All the documents are
 listed in [docs/README.md](docs/README.md).
 
 ## Building
 
 ```
-./build_sdcard.sh
+./build_sdcard.sh pi5
 ```
 
-builds everything (the kernels for all the boards; `./build_sdcard.sh pi4`
-builds one) and stages the SD card files in `build/sdcard/`. It works on
-Linux and macOS. See [docs/BUILDING.md](docs/BUILDING.md).
-
-BMAdam can also run on a PC, in a simulator, for testing and debugging
-(with gdb, lldb or strace), and live in a web page: see
+builds the kernel for a board and stages the SD card files in `build/sdcard/`,
+on Linux or macOS. See [docs/BUILDING.md](docs/BUILDING.md). BMMainframe also
+runs on a PC, for testing or live in a web page: see
 [docs/SIMULATOR.md](docs/SIMULATOR.md).
 
 ## How it fits together
 
 ```
-src/main.cpp, kernel.cpp   Circle kernel: USB, GPIO, SD card; runs the ADAM on core 1
-src/fbl.cpp                Display (dispmanx layer, optional CRT shader), from BMC64
-src/vchiqsound*.cpp        Sound over HDMI or the headphone jack, from BMC64
+src/main.cpp, kernel.cpp   Circle kernel: USB, SD card; runs the mainframe on core 1
 src/network.cpp, webui/    Ethernet / Wi-Fi and the web UI, from BMC64
 src/host.h                 What the kernel offers the emulator
-src/port/platform.c        The front end: the frame loop, settings, web UI requests
-src/port/machine.c         The ADAM on adamcore: cartridges (MegaCart), the drives
-src/port/keymap.c          The PC's keyboard as the ADAM's
-src/port/input.c           Hand controllers: gamepads, GPIO joysticks, the keyboard
-src/port/screen.c          The ADAM's picture to the display
-src/port/audio.c           The sound output
-src/port/roms.c            The ROMs on the card
+src/port/mainframe.c       The configuration, devices and operator's panel
+src/port/simh.c            What the simulator needs of SIMH: events, clock, files
+src/port/term3270.c        A 3270 terminal
+src/port/terminals.c       The terminals on the screen and on the network
+src/port/screen.c          The terminal's picture, and its status line
+src/port/input.c           The keyboard as a 3270's
+src/port/platform.c        The front end: the main loop, settings, web UI requests
 src/port/menu.c, osd.c     The menu
-src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
-src/port/adamcore.mk       adamcore's source list
-src/patches/               Changes to Circle and newlib
-third_party/adamcore       adamcore (submodule)
+src/port/sims.mk           The simulator's source list
+src/patches/               Changes to the simulator, Circle and newlib
+third_party/sims           The simulator, with the changes made
+third_party/x3270          x3270's font
 third_party/circle-stdlib  Circle and newlib (submodule)
 src/av/, src/v3d/, src/kms Shared Pi 4/5 video, GPU and display drivers
 tools/hostsim              Runs the emulator port on a PC for testing
@@ -173,7 +111,7 @@ tools/hostsim              Runs the emulator port on a PC for testing
 
 ## Licence
 
-BMAdam is free software under the GNU General Public License version 3;
-see [LICENSE](LICENSE). It includes software from other projects under
-their own licences (adamcore under the GPL version 3 or later); see
-[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+BMMainframe is free software under the GNU General Public License version 3;
+see [LICENSE](LICENSE). It includes software from other projects under their own
+licences; see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). IBM, System/370 and MVS
+are IBM's names; BMMainframe has nothing to do with IBM.

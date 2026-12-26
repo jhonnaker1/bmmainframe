@@ -1,8 +1,8 @@
 // Tests for the Web UI Update page's modules (src/webui/assets/update/).
 // Run by run_tests.py:  node web.test.mjs <package.zip>
 //
-// Modified for BMAdam from BMC64's tools/update/test/web.test.mjs:
-// BMAdam's release zip names.
+// Modified for BMMainframe from BMC64's tools/update/test/web.test.mjs:
+// BMMainframe's release zip names.
 
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -47,8 +47,8 @@ check(logic.findKnownRelease(known, "cd".repeat(32)) === null, "unknown zip not 
 const { UPDATER } = await import(new URL("settings.js", base));
 check(typeof UPDATER.enabled === "boolean" && typeof UPDATER.repo === "string",
       "settings.js is well-formed");
-check(logic.releasesUrl("someone/bmadam") ===
-      "https://api.github.com/repos/someone/bmadam/releases?per_page=100", "releases address");
+check(logic.releasesUrl("someone/bmmainframe") ===
+      "https://api.github.com/repos/someone/bmmainframe/releases?per_page=100", "releases address");
 
 // Version compare.
 check(logic.compareVersions("v5.1.10", "5.1.9") > 0, "5.1.10 > 5.1.9");
@@ -56,7 +56,7 @@ check(logic.compareVersions("5.1.0", "v5.1.0") === 0, "5.1.0 == v5.1.0");
 check(logic.compareVersions("v4.2", "5.0.0") < 0, "4.2 < 5.0.0");
 
 // Latest stable / pre-release, and matching a digest.
-const asset = (v, sha) => ({ name: "bmadam-" + v + ".zip", digest: "sha256:" + sha });
+const asset = (v, sha) => ({ name: "bmmainframe-" + v + ".zip", digest: "sha256:" + sha });
 const releases = [
   { tag_name: "v5.1.10", prerelease: true, assets: [asset("v5.1.10", "aa")] },
   { tag_name: "v5.1.9", prerelease: true, assets: [asset("v5.1.9", "bb")] },

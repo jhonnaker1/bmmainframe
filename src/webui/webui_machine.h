@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_machine.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // What the web UI can do on the machine this build emulates: the machine
 // running, the file types Autostart accepts, and the emulator's settings
@@ -41,7 +41,7 @@ struct WebUiMachine {
 
 const WebUiMachine *WebUiMachineGet(void);
 
-// The machine running, as the menu names it ("Coleco ADAM").
+// The machine running, as the menu names it ("IBM System/370").
 const char *WebUiMachineName(void);
 
 // TRUE if Autostart accepts files with this extension (any case).

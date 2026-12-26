@@ -20,13 +20,11 @@
  * Modified for BMA800XL from BMC64's src/webui/assets/style.css: the Atari
  * 400/800's colours in place of BMC64's.
  *
- * Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+ * Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
  *
-/* An ADAM theme, BMTI994A's: the TMS9918A's colours (the ADAM's video
-   chip is its TMS9928A sibling), SmartWriter's cyan for what is chosen, a
-   red, and the chip's colours as a colour bar. The colour names are the ones
-   the page has always used (the JS and HTML refer to them); they no longer
-   describe the colours. */
+/* A 3278's green phosphor for what is chosen, a red, and a few colours as a
+   colour bar. The colour names are the ones the page has always used (the JS
+   and HTML refer to them); they no longer describe the colours. */
 :root {
   color-scheme: dark;
   --bg: #0a0b0c;
@@ -42,35 +40,35 @@
   --key: #1d2124;
   --key-hi: #282d31;
   --key-edge: #050606;
-  /* TMS9918A colours: SmartWriter's cyan, the others as a colour bar */
-  --tms-cyan: #42ebf5;
-  --tms-blue: #5455ed;
-  --tms-red: #d4524d;
-  --tms-green: #21c842;
-  --tms-yellow: #d4c154;
-  --tms-magenta: #c95bba;
-  --tms-white: #eeeeee;
-  --tms-ink: #0a0b0c;
-  --gold: var(--tms-cyan);
-  --gold-hi: #9df6fb;
-  --gold-lo: #1fb3bd;
-  --orange: var(--tms-red);
+  /* the phosphor's green, the others as a colour bar */
+  --col-cyan: #3ddc68;
+  --col-blue: #5455ed;
+  --col-red: #d4524d;
+  --col-green: #42b8c8;
+  --col-yellow: #d4c154;
+  --col-magenta: #c95bba;
+  --col-white: #eeeeee;
+  --col-ink: #0a0b0c;
+  --gold: var(--col-cyan);
+  --gold-hi: #a4f7b8;
+  --gold-lo: #1c9c42;
+  --orange: var(--col-red);
   --rust: #b03a35;
-  --blue: var(--tms-cyan);
-  --cyan: var(--tms-blue);
-  --purple: var(--tms-magenta);
-  --pink: var(--tms-blue);
-  --green: var(--tms-green);
-  --amber: var(--tms-yellow);
-  --red: var(--tms-red);
-  --stripe-1: var(--tms-red);
-  --stripe-2: var(--tms-yellow);
-  --stripe-3: var(--tms-green);
-  --stripe-4: var(--tms-blue);
-  /* The colour bar: some of the title screen's */
+  --blue: var(--col-cyan);
+  --cyan: var(--col-blue);
+  --purple: var(--col-magenta);
+  --pink: var(--col-blue);
+  --green: var(--col-green);
+  --amber: var(--col-yellow);
+  --red: var(--col-red);
+  --stripe-1: var(--col-red);
+  --stripe-2: var(--col-yellow);
+  --stripe-3: var(--col-green);
+  --stripe-4: var(--col-blue);
+  /* The colour bar */
   --colour-bar: linear-gradient(90deg,
-    var(--tms-red) 0 16.6%, var(--tms-green) 16.6% 33.3%, var(--tms-yellow) 33.3% 50%,
-    var(--tms-magenta) 50% 66.6%, var(--tms-blue) 66.6% 83.3%, var(--tms-cyan) 83.3% 100%);
+    var(--col-red) 0 16.6%, var(--col-green) 16.6% 33.3%, var(--col-yellow) 33.3% 50%,
+    var(--col-magenta) 50% 66.6%, var(--col-blue) 66.6% 83.3%, var(--col-cyan) 83.3% 100%);
   --grad: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
   --display: "Helvetica Neue", "Arial Black", "Arial Bold", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -367,9 +365,9 @@ a:hover { text-decoration: underline; }
 .tile-s { font-size: 12px; line-height: 1.3; opacity: 0.8; text-wrap: balance; }
 /* Green like a green screen monitor, orange from the rainbow logo, red
    for switching off */
-.tile-blue, .tile-purple { --cap: var(--tms-green); --legend: var(--tms-ink); }
-.tile-pink { --cap: var(--tms-red); --legend: var(--cream); }
-.tile-red { --cap: var(--tms-red); --legend: var(--cream); }
+.tile-blue, .tile-purple { --cap: var(--col-green); --legend: var(--col-ink); }
+.tile-pink { --cap: var(--col-red); --legend: var(--cream); }
+.tile-red { --cap: var(--col-red); --legend: var(--cream); }
 .tile-amber { --cap: var(--key-hi); --legend: var(--cream); }
 /* No empty gap under the tiles until there is a message to show. */
 .qa-card .msg:empty { display: none; }
@@ -668,9 +666,9 @@ body.modal-open { overflow: hidden; }
 .ed-foot .ed-msg { flex: 1; margin: 0; min-width: 160px; }
 .ed-btns { display: flex; gap: 8px; margin-left: auto; }
 
-.btn-primary { background: var(--grad); color: var(--tms-ink); font-weight: 700; }
+.btn-primary { background: var(--grad); color: var(--col-ink); font-weight: 700; }
 .btn-primary:hover { border-color: rgba(0, 0, 0, 0.5); filter: brightness(1.08); }
-.btn-reboot { background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 50%), var(--tms-red); color: var(--cream); font-weight: 700; }
+.btn-reboot { background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 50%), var(--col-red); color: var(--cream); font-weight: 700; }
 .btn-reboot:hover { border-color: rgba(0, 0, 0, 0.5); filter: brightness(1.08); }
 
 .btn-danger {
@@ -768,8 +766,8 @@ body.modal-open { overflow: hidden; }
   font-family: var(--mono);
   font-weight: 800;
   text-transform: uppercase;
-  color: var(--tms-ink);
-  background: var(--tms-white);
+  color: var(--col-ink);
+  background: var(--col-white);
   display: inline-block;
   padding: 0.12em 0.4em;
   border-radius: 3px;

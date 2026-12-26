@@ -1,49 +1,38 @@
-BMAdam - bare metal Coleco ADAM emulator for the Raspberry Pi
-==============================================================
+BMMainframe - bare metal IBM System/370 emulator for the Raspberry Pi
+===================================================================
 
 Copy everything here to the root of a FAT32 SD card and boot a Raspberry
-Pi from it (Pi 5, 500, 4, 400, 3, Zero 2 W, 2, Zero), with a USB keyboard
-(and a gamepad if you like) connected.
+Pi 5, 500, 4 or 400 from it, with a USB keyboard connected.
 
-The ROMs: Coleco's are copyrighted, so they are not included. Copy yours
-into the roms folder (see roms/README.txt): OS7.ROM (the ColecoVision's
-BIOS), EOS.ROM and WRITER.ROM (the ADAM's), or MAME's adam set, unzipped.
-A ColecoVision needs only OS7.ROM.
+An operating system: BMMainframe comes without one. Put yours in a folder in
+the mainframe folder, with its Hercules configuration (.cnf) and its disks,
+UNCOMPRESSED (see mainframe/README.txt). It is IPLed at power on.
 
-The ADAM starts SmartWriter. F12, Disks and Data Pack: a drive, Insert and
-Start the ADAM from It, and choose a disk (.dsk, in disks) or a data pack
-(.ddp, in datapacks). F12, Cartridge: a cartridge (.col, .rom, .bin, in
-cartridges) starts. F12, Machine: Computer Reset (from the drives, or
-SmartWriter), Game Reset (the cartridge), or a ColecoVision instead.
+Shut the operating system down before you switch the Pi off: Pause, Shut Down,
+Shut MVS Down, then Power Off.
 
-USB sticks (exFAT or FAT, up to three): while one is in, it is the folder USB: in
-the card's top folder in the menu's file browser.
+  Pause        BMMainframe's menu (or Ctrl+F12)
+  F1-F12       PF1-PF12 (Shift: PF13-PF24)     Alt+1,2,3    PA1, PA2, PA3
+  Alt+C        Clear                           Esc          Reset
+  Ctrl+F1-F4   terminal 1-4 (1 is usually the operator's console)
+  Print Screen saves a screen capture on the card
 
-  F12        BMAdam's menu          F11        keyboard: ADAM's / controller
-  Shift+F12  saves a screen capture on the card
-  F1-F6      Smart Keys I-VI        F7-F10     WILD CARD, UNDO, MOVE, STORE
-  Home       HOME                   End        CLEAR
-  Esc        ESCAPE/WP              Caps Lock  LOCK
-  Numeric keypad: hand controller 1's keypad (* and - are *, / and + #)
+Jobs: put JCL files (.jcl) in the jobs folder; Pause, Put a Job in the Card
+Reader. What is printed is in the files the .cnf names.
 
-Gamepads are the hand controllers: stick or D-pad to move, A the left
-button, B the right, X and Start 1 on the keypad, Y 2, L *, R #, Home (or
-Select+Start) for the menu.
+Tapes: put .het and .aws files in the tapes folder; Pause, Tape Drives.
 
-Networking: choose Ethernet or Wi-Fi under Network in the menu (or add
-network=ethernet or network=wifi to cmdline.txt), then open the address
-shown on screen in a browser to manage the files on this card and start
-disks, data packs and cartridges.
+Networking: choose Ethernet or Wi-Fi under Network in the menu, then open the
+address shown on screen in a browser to manage the card's files. TN3270
+programs (x3270) connect to port 3270 at that address. The network also gives
+the mainframe the date; without one, set it in the menu (Mainframe).
 
 Updating: the web UI's Update page installs a new release's zip, or copy
-the zip here as bmadam-update.zip and start BMAdam.
+the zip here as bmmainframe-update.zip and start BMMainframe.
 
-No need to shut down: just switch it off.
+Licences: BMMainframe is under the GPL version 3 (LICENSE.txt); the licenses
+folder has the notices for other projects' code it includes, and the firmware
+folder the Raspberry Pi and Wi-Fi firmware's licences.
 
-Licences: BMAdam is under the GPL version 3 (LICENSE.txt); the licenses
-folder has the notices for other projects' code it includes (adamcore and
-the rest), and the firmware folder the Raspberry Pi and Wi-Fi firmware's
-licences.
-
-Options are in cmdline.txt; see docs/USER_GUIDE.md in BMAdam's source for
-all of them: https://github.com/jhonnaker1/bmadam
+Options are in cmdline.txt; see docs/USER_GUIDE.md in BMMainframe's source for
+all of them: https://github.com/jhonnaker1/bmmainframe

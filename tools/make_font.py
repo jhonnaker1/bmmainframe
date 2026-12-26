@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 #
-# make_font.py - makes the menu font (BMTI994A's, which BMAdam uses) from the pictures of its
-# characters below: it prints the rows of font_ti[] in src/port/font_adam.h,
+# make_font.py - makes the menu font (BMTI994A's, which BMMainframe uses) from the pictures of its
+# characters below: it prints the rows of font_ti[] in src/port/font_osd.h,
 # to be put there in place of the old ones.
 #
-# This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+# This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
 # Raspberry Pi. See LICENSE for licensing details.
 #
 G = {}

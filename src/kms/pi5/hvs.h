@@ -17,22 +17,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The Pi 5's direct display driver's use of the BCM2712's HVS: finds the
 // channel that feeds the HDMI port in use, and shows planes on it
-// through display lists BMAdam writes itself, scaled by the HVS with its
+// through display lists BMMainframe writes itself, scaled by the HVS with its
 // own filter kernels. Frames are paced by the channel's frame counter.
 //
 // The firmware's live lists (on both channels) are read first, so that
-// BMAdam's display list words, prefetch buffer and line buffer stay
+// BMMainframe's display list words, prefetch buffer and line buffer stay
 // clear of the memory they use. Display list memory used: 120 words from
 // 3072 (or 2048, or 1024): two kernels, then three list slots,
 // so the list being shown is never written to.
 //
 
-#ifndef BMADAM_KMS_PI5_HVS_H_
-#define BMADAM_KMS_PI5_HVS_H_
+#ifndef BMMAINFRAME_KMS_PI5_HVS_H_
+#define BMMAINFRAME_KMS_PI5_HVS_H_
 
 #include "dlist.h"
 #include "../common/filter.h"
@@ -109,7 +109,7 @@ private:
   uint32_t m_nFirmwareList;    // the firmware's list start, to restore
   uint64_t m_nFirmwareAddress;
   unsigned m_nFirmwarePitch;
-  unsigned m_nRegion;          // BMAdam's display list memory (words)
+  unsigned m_nRegion;          // BMMainframe's display list memory (words)
   unsigned m_nKernelSmooth, m_nKernelSharp;
   // Three list slots: the one the HVS is showing, one it takes at the next
   // frame, and one to write. With two, a second Show() before the next
@@ -132,7 +132,7 @@ private:
   unsigned m_nUpmAreas;
   unsigned m_LbmAreas[MaxAreas][2];
   unsigned m_nLbmAreas;
-  unsigned m_nUpmHandle;       // BMAdam's prefetch handle
+  unsigned m_nUpmHandle;       // BMMainframe's prefetch handle
 };
 
 } // namespace kms

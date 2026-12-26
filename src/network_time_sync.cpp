@@ -19,7 +19,7 @@
 //
 // From BMC64's src/network_time_sync.cpp, with clock status and manual sync.
 //
-// Modified for BMApple2, BMAtariST and BMAdam; the clock status and manual
+// Modified for BMApple2, BMAtariST and BMMainframe; the clock status and manual
 // sync are from BMA800XL 2.0.
 //
 

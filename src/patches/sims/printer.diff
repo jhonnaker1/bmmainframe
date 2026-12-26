@@ -1,0 +1,122 @@
+--- a/IBM360/ibm360_lpr.c
++++ b/IBM360/ibm360_lpr.c
+@@ -37,6 +37,7 @@
+ #define UNIT_LPR       UNIT_ATTABLE | UNIT_DISABLE | UNIT_SEQ
+ #define UNIT_V_FCB     (UNIT_V_UF + 0)
+ #define UNIT_M_FCB     (3 << UNIT_V_FCB)
++#define UNIT_3211      (1 << (UNIT_V_UF + 2))  /* 3211, not 1403 */
+ 
+ /* u3 hold command and status information */
+ #define CMD            u3
+@@ -79,6 +80,7 @@
+     uint8               lbuff[145];       /* Output line buffer */
+     uint8               fcs[256];         /* Form control buffer */
+     CONST uint16       *fcb;              /* Pointer to forms control */
++    uint16              loaded[181];      /* Forms control loaded into a 3211 */
+ }
+ lpr_data[NUM_DEVS_LPR];
+ 
+@@ -390,6 +392,10 @@
+          uptr->POS = 0;
+          /* Nop is immediate command */
+          if (cmd == 0x3)
++             return SNS_CHNEND|SNS_DEVEND;
++         /* A 3211's fold, unfold, raise and lower cover: nothing to do */
++         if ((uptr->flags & UNIT_3211) != 0 &&
++             (cmd == 0x43 || cmd == 0x23 || cmd == 0x6b || cmd == 0x7b))
+              return SNS_CHNEND|SNS_DEVEND;
+          /* If nothing attached, return intervention */
+          if (cmd != CMD_SENSE && (uptr->flags & UNIT_ATT) == 0) {
+@@ -399,6 +405,9 @@
+          uptr->CMD &= ~(LPR_CMDMSK);
+          uptr->CMD |= (cmd & LPR_CMDMSK);
+          sim_activate(uptr, 10);          /* Start unit off */
++         /* A 3211's forms control comes over the channel */
++         if ((uptr->flags & UNIT_3211) != 0 && cmd == 0x63)
++             return 0;
+          /* Motion and not load UCS */
+          if ((cmd & 0x77) != 0x73 && (cmd & 07) == 3)
+              return SNS_CHNEND;
+@@ -436,11 +445,54 @@
+     if (cmd == 4) {
+          ch = uptr->SNS;
+          uptr->CMD &= ~(LPR_CMDMSK);
+-         chan_write_byte(addr, &ch);
++         if (!chan_write_byte(addr, &ch) && (uptr->flags & UNIT_3211) != 0) {
++             /* A 3211 has six bytes */
++             ch = 0;
++             for (l = 1; l < 6; l++) {
++                 if (chan_write_byte(addr, &ch))
++                     break;
++             }
++         }
+          chan_end(addr, SNS_DEVEND|SNS_CHNEND);
+          return SCPE_OK;
+     }
+ 
++    /* Forms control for a 3211: a byte for each line, with its channel, and
++       0x10 on the last */
++    if ((uptr->flags & UNIT_3211) != 0 && (uptr->CMD & LPR_CMDMSK) == 0x63) {
++       uint16   lines[181];
++       int      n = 0, last = 0, bad = 0;
++       while (!chan_read_byte(addr, &ch)) {
++           if (n == 0 && last == 0 && (ch & 0x80) != 0) {
++               last = -1;                 /* Where on the line it prints */
++               continue;
++           }
++           if (last > 0 || n == 180) {
++               bad = n == 180 && last <= 0;
++               break;
++           }
++           if ((ch & 0xf) > 12)
++               bad = 1;
++           lines[n++] = (ch & 0xf) != 0 ? 0x1000 >> (ch & 0xf) : 0;
++           if ((ch & 0x10) != 0)
++               last = 1;
++       }
++       uptr->CMD &= ~(LPR_CMDMSK);
++       if (bad || last <= 0) {
++           uptr->SNS |= SNS_UNITSPC;      /* Load check */
++           chan_end(addr, SNS_DEVEND|SNS_CHNEND|SNS_UNITCHK);
++           return SCPE_OK;
++       }
++       lines[n] = 0x1000;
++       memcpy(lpr_data[u].loaded, lines, sizeof(lines));
++       lpr_data[u].fcb = lpr_data[u].loaded;
++       uptr->capac = n;
++       if (uptr->LINE >= n)
++           uptr->LINE = 0;
++       chan_end(addr, SNS_DEVEND|SNS_CHNEND);
++       return SCPE_OK;
++    }
++
+     if (cmd == 7) {
+        uptr->CMD &= ~(LPR_FULL|LPR_CMDMSK);
+        uptr->POS = 0;
+@@ -463,7 +515,8 @@
+ 
+     /* Handle UCS Load */
+     if ((uptr->CMD & 0xf7) == 0xf3) {
+-       for (l = 0; l < 240; l++) {
++       int n = (uptr->flags & UNIT_3211) != 0 ? 512 : 240;
++       for (l = 0; l < n; l++) {
+            if(chan_read_byte(addr, &ch))
+               break;
+        }
+@@ -540,6 +593,16 @@
+     uptr->capac = j;
+ }
+ 
++/* Makes it a 3211, or a 1403 */
++void
++lpr_set_3211(UNIT *uptr, int on)
++{
++    if (on)
++        uptr->flags |= UNIT_3211;
++    else
++        uptr->flags &= ~UNIT_3211;
++}
++
+ t_stat
+ lpr_attach(UNIT * uptr, CONST char *file)
+ {

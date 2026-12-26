@@ -17,7 +17,7 @@
 // Modified for BMA800XL from BMC64's src/main.cpp: the kernel is a static
 // object, and Run() returns BMA800XL's TShutdownMode.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 
 #include "kernel.h"

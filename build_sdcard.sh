@@ -21,7 +21,7 @@
 # Modified for BMA800XL from BMC64's build_sdcard.sh: rewritten for
 # BMA800XL's boards, the PC tests and BMA800XL's SD card files.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 #
 # Builds everything and stages the files for the SD card's boot partition in
 # build/sdcard. Copy the contents of that folder to the root of a FAT32
@@ -59,9 +59,9 @@ BUILD_DIR="$SRC_DIR/build"
 STAGING_DIR="$BUILD_DIR/sdcard"
 # circle-stdlib's configure writes the board (RASPPI) into Circle's Config.mk.
 CIRCLE_CONFIG="$SRC_DIR/third_party/circle-stdlib/libs/circle/Config.mk"
-# The BMAdam Updater is built in (updater.cfg, see docs/BUILDING.md).
+# The BMMainframe Updater is built in (updater.cfg, see docs/BUILDING.md).
 UPDATER_KERNEL=$(python3 "$SRC_DIR/tools/update/updater_cfg.py" kernel)
-ALL_BOARDS=(pi0 pi2 pi3 pi4 pi5)
+ALL_BOARDS=(pi4 pi5)
 BOARDS=()
 SKIP_PATCHES=0
 SKIP_TESTS=0
@@ -136,7 +136,7 @@ then
     fi
 fi
 
-# The PC tests (tools/hostsim: with no ROMs, only what needs none).
+# The PC tests (tools/hostsim: with no operating system, only what needs none).
 if [ "$SKIP_TESTS" -eq 0 ]
 then
     echo "=============================================================="
@@ -186,13 +186,12 @@ folder_readme() {
     mkdir -p "$STAGING_DIR/$1"
     printf '%s\r\n' "$2" > "$STAGING_DIR/$1/README.txt"
 }
-folder_readme disks      "Disk images (.dsk) for disk drives 1 to 4. Insert them from the menu (F12, Disks and Data Pack), or start one from the web UI; the computer reset starts the ADAM from drive 1."
-folder_readme datapacks  "Data packs, the ADAM's tapes (.ddp), for the data drive. Insert them from the menu (F12, Disks and Data Pack), or start one from the web UI."
-folder_readme cartridges "ColecoVision cartridges (.col, .rom, .bin), up to 1 MB (MegaCart). Insert them from the menu (F12, Cartridge) or start one from the web UI."
-# The ROMs: Coleco's are copyrighted, so the user copies them here
-# (docs/ROMS.txt says which).
-mkdir -p "$STAGING_DIR/roms"
-cp "$SRC_DIR/docs/ROMS.txt" "$STAGING_DIR/roms/README.txt"
+folder_readme jobs "Jobs (JCL, .jcl or .job files of plain text). Submit them from the menu (F12, Job) or the web UI: they go in the mainframe's card reader."
+folder_readme tapes "Magnetic tapes (Hercules's .het and .aws files). Put them on the mainframe's tape drives from the menu (Pause, Tape Drives) or the web UI. New ones made in the menu go here."
+# The operating systems are too big to come with BMMainframe
+# (docs/MAINFRAMES.txt says how to add one).
+mkdir -p "$STAGING_DIR/mainframe"
+cp "$SRC_DIR/docs/MAINFRAMES.txt" "$STAGING_DIR/mainframe/README.txt"
 
 for board in "${BOARDS[@]}"
 do
@@ -204,9 +203,9 @@ do
     then
         if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
         then
-            export BMADAM_AARCH=64
+            export BMMAINFRAME_AARCH=64
         else
-            export BMADAM_AARCH=32
+            export BMMAINFRAME_AARCH=32
         fi
         source "$SRC_DIR/get_gnu_toolchain.sh"
         make -j"$(nproc)"
@@ -225,11 +224,11 @@ do
     # BMApple2 0.4.2 and earlier did, on every Pi. From BMApple2.
     if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
     then
-        export BMADAM_AARCH=64
+        export BMMAINFRAME_AARCH=64
         nm_tool=aarch64-none-elf-nm
         start=0x80000
     else
-        export BMADAM_AARCH=32
+        export BMMAINFRAME_AARCH=32
         nm_tool=arm-none-eabi-nm
         start=0x8000
     fi
@@ -260,7 +259,7 @@ if [ "$UPDATER_KERNEL" = "yes" ] &&
    ! python3 "$SRC_DIR/tools/update/gen_update_manifest.py" release \
        --stage "$STAGING_DIR" --version "v$("$SRC_DIR/tools/version.sh" --semver)"
 then
-    echo "BUILD FAILED: could not create bmadam-manifest.txt." >&2
+    echo "BUILD FAILED: could not create bmmainframe-manifest.txt." >&2
     exit 1
 fi
 

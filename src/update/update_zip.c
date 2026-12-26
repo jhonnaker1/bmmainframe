@@ -19,7 +19,7 @@
 //
 // From BMC64's src/update/update_zip.c, unchanged.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 
 #include "update_zip.h"

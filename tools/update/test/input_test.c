@@ -17,7 +17,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * Modified for BMAdam: its host functions.
+ * Modified for BMMainframe: its host functions.
  *
  * Exercises the updater's input through src/update/update_host.h.
  */
@@ -27,7 +27,7 @@
 #include <stdio.h>
 
 #include "../../../src/host.h"
-#include "../../../src/port/bmadam.h"
+#include "../../../src/port/bmmainframe.h"
 #include "../../../src/update/update_host.h"
 
 static double now;
@@ -41,12 +41,12 @@ void host_sleep_us(unsigned us) { (void)us; }
 void host_video_present(int wait) { (void)wait; }
 void host_reboot(void) {}
 void host_log(const char *message) { (void)message; }
-void bmadam_updating(int on) { (void)on; }
-void bmadam_idle(void) {}
+void bmmainframe_updating(int on) { (void)on; }
+void bmmainframe_idle(void) {}
 static int powered_off;
-void bmadam_request_power(int power_off) { powered_off = power_off; }
+void bmmainframe_request_power(int power_off) { powered_off = power_off; }
 static uint16_t screen[480][640];
-uint16_t *bmadam_framebuffer(int *pitch_px) {
+uint16_t *bmmainframe_framebuffer(int *pitch_px) {
   *pitch_px = 640;
   return &screen[0][0];
 }

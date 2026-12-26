@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // See hvs.h.
 //
@@ -34,7 +34,7 @@ namespace kms {
 
 namespace {
 
-// BMAdam's part of display list memory: two kernels, then three list
+// BMMainframe's part of display list memory: two kernels, then three list
 // slots of 32 words each; 96 words from one of these bases, whichever
 // doesn't overlap the firmware's list.
 const unsigned RegionWords = 2 * hvs::KernelWords + 2 + 3 * 32;

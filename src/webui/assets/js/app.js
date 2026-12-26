@@ -19,7 +19,7 @@
 //
 // Modified for BMA800XL from BMC64's src/webui/assets/js/app.js.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Entry point: wires the modules together and switches between views.
 //
@@ -29,9 +29,9 @@
 //   dashboard.js  status polling, hardware / storage meters, reboot & reset
 //   files.js      file browser (SD card and USB sticks)
 //   screen-captures.js  screen capture list and preview
-//   profiles.js   profiles: more than one ADAM or ColecoVision on the card
+//   profiles.js   profiles: more than one mainframe on the card
 //   popup-dialog.js  the Update page's questions
-//   ../update/    the Update page (release check, upload of bmadam-update.zip)
+//   ../update/    the Update page (release check, upload of bmmainframe-update.zip)
 //   menu.js       pop-up menu for a file row's Actions button
 //   editor.js     overlay editor for config files
 //

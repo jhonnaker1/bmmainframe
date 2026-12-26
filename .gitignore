@@ -10,7 +10,7 @@ build/
 .board
 
 # Release archives
-bmadam-*.zip
+bmmainframe-*.zip
 
 # PC test harness
 tools/hostsim/build/

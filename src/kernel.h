@@ -18,16 +18,16 @@
 // USB handlers, Run and the Circle device members) come from it and
 // viceapp.h; the rest is BMA800XL's.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
-// The Circle kernel for BMAdam: brings up the hardware, then runs the
-// adamcore emulator on core 1 while core 0 services USB. The Pi Zero has
+// The Circle kernel for BMMainframe: brings up the hardware, then runs the
+// emulator on core 1 while core 0 services USB. The Pi Zero has
 // one core: the emulator runs on it, and USB is serviced by a task between
 // frames (as in BMC64's Pi Zero build).
 //
 
-#ifndef BMADAM_KERNEL_H_
-#define BMADAM_KERNEL_H_
+#ifndef BMMAINFRAME_KERNEL_H_
+#define BMMAINFRAME_KERNEL_H_
 
 #include <SDCard/emmc.h>
 #include <circle/actled.h>

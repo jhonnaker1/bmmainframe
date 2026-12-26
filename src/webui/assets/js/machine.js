@@ -18,9 +18,9 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/machine.js: the
 // Atari 800XL, without profiles and the BASIC editor.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
-// The machine BMAdam is running and what the web UI can do on it, from the
+// The machine BMMainframe is running and what the web UI can do on it, from the
 // "machine" and "caps" of /api/status (webui_machine.cpp on the device).
 //
 
@@ -48,16 +48,16 @@ export async function loadMachine() {
   }
 }
 
-// Machine name, e.g. "Coleco ADAM".
+// Machine name, e.g. "IBM System/370".
 export const machineName = () => current.name;
 
-// The part before any comma (the whole name, for the ADAM).
+// The part before any comma (the whole name here).
 export const machineShortName = () => current.name.split(",")[0] || "machine";
 
 // Name for display.
 export const machineDisplayName = () => current.name || "machine";
 
-// The emulator's settings file, "/bmadam.cfg".
+// The emulator's settings file, "/bmmainframe.cfg".
 export const mainSettingsFile = () => current.settings;
 
 // Whether Autostart accepts files with this extension.

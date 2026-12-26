@@ -1,0 +1,121 @@
+Mainframes: the operating systems BMMainframe runs
+==================================================
+
+BMMainframe is the computer, an IBM System/370, without an operating system:
+those are big, and made and shared by others. MVS 3.8j (1981) is the one to
+have. IBM's MVS 3.8j is in the public domain, and hobbyists keep ready made
+systems of it for the Hercules emulator. TK5 is one, and works (see below).
+
+Each system is a folder here, in the card's mainframe folder, with
+
+  - its configuration, a Hercules .cnf file (in the folder, or in a conf
+    folder in it)
+  - its disks, where the configuration says (a dasd folder, usually; paths in
+    it are from the system's folder)
+
+    mainframe/mvs38j/conf/mvs.cnf
+    mainframe/mvs38j/dasd/mvsres.3350
+    ...
+
+The disks have to be uncompressed
+---------------------------------
+
+Hercules's disks are usually compressed (CCKD). BMMainframe needs them
+uncompressed (CKD), one file each. Hercules's dasdcopy, on a computer, makes
+one of the other:
+
+    dasdcopy -o CKD mvsres.cckd mvsres.3350
+
+An uncompressed 3350 is about 330 MB, and a 3390 about 950 MB. If there are shadow files (_1), start the
+system in Hercules and merge them first, and shut it down properly.
+
+What works
+----------
+
+  Disks      2311, 2314, 3330, 3340, 3350, 3375, 3380 and 3390: up to 16
+             groups of 8 addresses (150-157 is a group)
+  Terminals  3270: up to 8, the first 4 on the Pi's screen, the rest over
+             the network. 3287 printers are not emulated
+  Typewriter 1052 and 3215 consoles: up to 2, after the 3270s
+  Printers   1403 and 3211: what is printed goes in the file in the .cnf
+  Cards      1442, 2501 and 3505 readers, with the cards in the .cnf, and jobs
+             from the menu in the first one. 3525 punches
+  Tapes      3410, 3411 and 3420 drives, up to 16, with Hercules's .het and
+             .aws tapes (see below). Not .het tapes compressed with bzip2
+  Lines      3705 and 2703 communications controllers: no
+  TCP/IP     no: Hercules has an instruction of its own for it, which programs
+             like TK5's web and FTP servers need. They end when they start.
+  Commands   that a program gives Hercules (DIAGNOSE 8) go in the log, and
+             aren't done
+
+The menu (Mainframe, Devices) lists what a system has and why a device is off.
+
+Tapes
+-----
+
+A tape is a file: put them in the card's tapes folder, or with the system. The
+drives are in its .cnf, with a tape or without:
+
+    0480.4 3420 *
+    0100   3420 tape/ptfs.het noring
+
+Pause, Tape Drives puts a tape on a drive, takes it off and makes a new one
+(6 letters or digits, its volume serial). When MVS asks for one, IEF233A M
+480,PTFS20, mount it there and it goes on by itself. MVS takes a tape off when
+it has done with it.
+
+A tape can only be written on with the write ring, as a real one: the menu
+mounts without, and MVS asks for it with IEC509A F. Mount the tape again with
+Write Ring on. noring in the .cnf is for a tape there that must not be written on.
+
+Blank disks
+-----------
+
+A disk in the .cnf whose file isn't there is off. Pause, Mainframe, Devices,
+and Enter on it makes a blank one: it asks for the volume serial, and for the
+size if its type has several. While MVS runs, it finds the disk with
+
+    v 149,online
+
+The disk is as Hercules's dasdinit makes it, with a label and nothing else. It
+has to be initialized (IBCDASDI, or ICKDSF in a job) before data goes on it.
+
+Installing MVS from its tapes
+-----------------------------
+
+MVS 3.8j can be built from IBM's tapes, with Jay Moseley's jobs
+(www.jaymoseley.com/hercules): the typewriter, 1442 readers, blank disks and
+tapes for it are there. docs/INSTALLING_MVS.md in BMMainframe's source has all
+the steps: https://github.com/jhonnaker1/bmmainframe
+
+It takes hours. Building it with Hercules on a PC, and copying the disks to the
+card, gives the same system.
+
+TK5
+---
+
+Copy its conf, local_conf and dasd folders to a folder here, tk5, with the
+disks (3390, 3380 and 3350) uncompressed: about 12 GB in all. Empty files in
+place of the shadow disks aren't needed.
+
+    mainframe/tk5/conf/tk5.cnf
+    mainframe/tk5/dasd/tk5res.390
+    ...
+
+cmdline.txt or the menu chooses it if there are other systems (system=tk5).
+
+Start: press Enter at IEA101A SPECIFY SYSTEM PARAMETERS. The rest happens by
+itself and takes under two minutes, until "TK5 system initialization complete".
+Ctrl+F2 then has the TSO logon.
+
+Its 3211 (002) asks to be set up for each new form, $HASP190: $s prt3 goes on.
+
+Stop: Pause, Mainframe, Shut Down the System (MVS), or Shut Down, which switches
+off after it. While TK5 is still starting it waits for that to end: stopped too
+early, TK5 can hang. By hand, type these on the console. Hercules's scripts,
+which give the last three, aren't there to do it.
+
+    f bsppilot,shutnow     (wait a minute or two, for $HASP099)
+    $pjes2                 (wait for $HASP085)
+    z eod                  (wait for IEE334I)
+    quiesce

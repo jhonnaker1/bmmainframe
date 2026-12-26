@@ -1,14 +1,14 @@
 # gen_update_manifest.py
 
-`gen_update_manifest.py` builds `bmadam-manifest.txt`, the file that drives
-the BMAdam Updater, and looks after the release history the manifest is made
+`gen_update_manifest.py` builds `bmmainframe-manifest.txt`, the file that drives
+the BMMainframe Updater, and looks after the release history the manifest is made
 from.
 
 For how users update, see [docs/UPDATER.md](../../docs/UPDATER.md).
 
 ## Why the updater needs a manifest
 
-When BMAdam applies `bmadam-update.zip`, it has to decide what to offer for
+When BMMainframe applies `bmmainframe-update.zip`, it has to decide what to offer for
 each file on the SD card:
 
 - **up to date**: the file is already the new version;
@@ -27,15 +27,15 @@ is packed inside each release zip.
 | File | What it is |
 | --- | --- |
 | `release/manifest_history.txt` | In the repository. Every file of every release so far: version, SHA-256, size and path. It only ever grows. |
-| `bmadam-manifest.txt` | In each release zip (and at the root of a card after installing). This release's files marked as the `target`, plus the whole history. |
-| `release/release_digests.txt` | In the repository. Every official release zip: tag, `stable` or `pre`, and the SHA-256 of the whole release zip (`bmadam-vX.Y.Z.zip`). It only ever grows. |
+| `bmmainframe-manifest.txt` | In each release zip (and at the root of a card after installing). This release's files marked as the `target`, plus the whole history. |
+| `release/release_digests.txt` | In the repository. Every official release zip: tag, `stable` or `pre`, and the SHA-256 of the whole release zip (`bmmainframe-vX.Y.Z.zip`). It only ever grows. |
 | `src/webui/assets/update/official_releases.js` | Generated from `release_digests.txt`. The Web UI's Update page checks a dropped zip against GitHub first and then this list, so a pre-release deleted from GitHub, or any release while GitHub can't be reached, is still recognised as official. |
 
 The history and the manifest use the same plain-text format, one record per
 line:
 
 ```
-# BMAdam update manifest
+# BMMainframe update manifest
 format 1
 target v1.5.0
 # <version> <sha256> <size> <path>
@@ -57,7 +57,7 @@ Paths are relative to the card root, use `/`, and may not contain spaces,
 `..`, backslashes or non-ASCII characters. The script stops if a release has
 such a path. The manifest never lists itself.
 
-The Pi also reads the card's copy of `bmadam-manifest.txt` (from the version
+The Pi also reads the card's copy of `bmmainframe-manifest.txt` (from the version
 that is installed) and adds it to the history. That is what lets a downgrade
 recognise the newer release's untouched files.
 
@@ -71,7 +71,7 @@ including ones no longer on GitHub.
 
 Run from the repository root. `--history` defaults to
 `release/manifest_history.txt`, and `--repo` to the `repo` setting in
-`updater.cfg` (see "The BMAdam Updater" in
+`updater.cfg` (see "The BMMainframe Updater" in
 [docs/BUILDING.md](../../docs/BUILDING.md)).
 
 ### release: used by build_sdcard.sh
@@ -82,14 +82,14 @@ python3 tools/update/gen_update_manifest.py release \
 ```
 
 This hashes every file in the staged SD card folder and writes
-`build/sdcard/bmadam-manifest.txt` (this version plus the history).
+`build/sdcard/bmmainframe-manifest.txt` (this version plus the history).
 `--update-history` also adds the version to the history file, but
 `build_sdcard.sh` doesn't use it: releases are built on a GitHub runner,
 where a change to the history would be lost.
 
 `build_sdcard.sh` runs this with the version in `VERSION`, the release
 workflow zips `build/sdcard` with it, and `check_release_files.sh` requires
-`bmadam-manifest.txt`.
+`bmmainframe-manifest.txt`.
 
 ### After publishing a release
 
@@ -121,12 +121,12 @@ change.
 ### add: releases from local zips
 
 ```sh
-python3 tools/update/gen_update_manifest.py add ~/Desktop/bmadam-v1.0.*.zip
+python3 tools/update/gen_update_manifest.py add ~/Desktop/bmmainframe-v1.0.*.zip
 ```
 
 This adds release zips you have locally to the history and the release list,
 and regenerates `official_releases.js`. It reads the version from the file
-name (`bmadam-v1.0.1.zip` → `v1.0.1`); use `--version` if the name
+name (`bmmainframe-v1.0.1.zip` → `v1.0.1`); use `--version` if the name
 doesn't follow that pattern. A release keeps the kind (`stable` or `pre`) it
 already has in the list; a new one is a pre-release unless you give
 `--kind stable`. Use it for releases that are no longer on GitHub.
@@ -134,7 +134,7 @@ already has in the list; a new one is a pre-release unless you give
 ### seed: releases on GitHub
 
 ```sh
-python3 tools/update/gen_update_manifest.py seed --cache ~/bmadam-release-zips
+python3 tools/update/gen_update_manifest.py seed --cache ~/bmmainframe-release-zips
 ```
 
 This downloads every non-draft release's zip from the repository in
@@ -156,7 +156,7 @@ runs it on every Web UI build, so it can't fall behind the list.
 ### check: a finished release zip
 
 ```sh
-python3 tools/update/gen_update_manifest.py check bmadam-v1.5.0.zip
+python3 tools/update/gen_update_manifest.py check bmmainframe-v1.5.0.zip
 ```
 
 This confirms that the zip's manifest lists every file in the zip with the
@@ -166,10 +166,10 @@ right size and SHA-256, and nothing else.
 
 ```sh
 python3 tools/update/gen_update_manifest.py package \
-    --stage build/sdcard --version v1.5.0 --out bmadam-update.zip
+    --stage build/sdcard --version v1.5.0 --out bmmainframe-update.zip
 ```
 
-This makes a `bmadam-update.zip` from any staged SD-card folder, such as
+This makes a `bmmainframe-update.zip` from any staged SD-card folder, such as
 `build_sdcard.sh`'s `build/sdcard`, so the updater can be tried before a
 release. It does not change the history file or the stage folder. Put the
 zip at the root of a card and boot.

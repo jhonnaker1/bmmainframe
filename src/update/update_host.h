@@ -20,22 +20,22 @@
 // Modified for BMA800XL from BMC64's src/update/update_host.h: BMA800XL's
 // kernels.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
-// Everything the updater needs from BMAdam, in one place. Implemented only
-// in update_host.c, so the rest of src/update/ never includes BMAdam
+// Everything the updater needs from BMMainframe, in one place. Implemented only
+// in update_host.c, so the rest of src/update/ never includes BMMainframe
 // headers and can be built and tested on a PC (tools/update/test/).
 //
 
-#ifndef BMADAM_UPDATE_HOST_H
-#define BMADAM_UPDATE_HOST_H
+#ifndef BMMAINFRAME_UPDATE_HOST_H
+#define BMMAINFRAME_UPDATE_HOST_H
 
 #include <stdarg.h>
 
-// Running BMAdam version, e.g. "1.4.5".
+// Running BMMainframe version, e.g. "1.4.5".
 const char *uh_version(void);
 
-// Kernel file name of the board BMAdam is running on: "kernel.img",
+// Kernel file name of the board BMMainframe is running on: "kernel.img",
 // "kernel7.img", "kernel8-32.img", "kernel8-rpi4.img" or "kernel_2712.img".
 const char *uh_board_kernel(void);
 

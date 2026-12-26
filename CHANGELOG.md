@@ -1,126 +1,45 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 – 2026-12-26
 
-- adamcore c129ac4: BMAdam's four changes to it (the disk and data pack
-  drives, the empty keyboard, the control ports, the Super Game Module on
-  an ADAM) are now part of adamcore, thanks to Thomas Cherryhomes, so
-  BMAdam no longer patches it. Nothing works differently
+The first version: an IBM System/370 on Richard Cornwell's simulator (3aefc1c),
+from BMAdam's kernel, network, web UI and updater.
 
-## 0.2.0 – 2026-12-25
+- MVS 3.8j starts, runs jobs and TSO, and shuts down
+- TK5 works: 3380 and 3390 disks, 16 groups of disks, and configurations with
+  `INCLUDE` and variables
+- Tape drives, with Hercules's `.het` and `.aws` tapes, mounted and made in the
+  menu or mounted in the web UI
+- The operator's typewriter (1052, 3215), 1442 card readers, cards of the
+  configuration's readers, and blank disks made in the menu: MVS can be installed
+  from its tapes ([docs/INSTALLING_MVS.md](docs/INSTALLING_MVS.md))
+- 1403 and 3211 printers. What is printed, and tapes, are written to the card in
+  large pieces
+- Shuts MVS (and TK5) down from the menu, and then the Pi
+- The disks' tracks are kept in memory (up to 1 GB), and only those needed are
+  read, not whole cylinders
+- Four 3270 terminals on the screen, four more over the network (TN3270)
+- Hercules configuration files and uncompressed disk images
+- Jobs from the menu and the web UI; the printers print to files
+- Changes to the simulator (src/patches/sims): the time of day clock ran 2.3%
+  slow, floating point rounding (LRER, LRDR), idle disks kept turning, a
+  changed cylinder was written only when the disk moved on, and more of the
+  3270's commands, and terminals
+  that got stuck when they connected or disconnected during a command. A
+  printer stopped for good if it was started again while a chain of commands
+  was between two of them. Empty card readers with Hercules's `eof`, and
+  programs' commands for Hercules (DIAGNOSE 8). 3211 printers. A 3380's or
+  3390's file mask with its authorization bit was refused, and a device with an
+  address ending in 80 didn't go on after the first of a chain of commands
 
-- Profiles: more than one ADAM or ColecoVision on the card, each with its
-  own cartridge, disks, data pack, hand controllers and colours. Made,
-  switched, renamed and deleted in the menu (Profiles) and on the web UI's
-  new Profiles page. Switching starts the machine again; the Pi doesn't
-  reboot (from BMTI994A and BMTRS80, after BMA800XL and BMC64)
-- An updater: BMAdam installs a release zip itself, from the web UI's
-  Update page or copied to the card as `bmadam-update.zip`. It keeps the
-  files you changed, backs up what it replaces and survives a power cut
-  (docs/UPDATER.md; from BMC64 and BMA800XL, through BMTRS80)
-- The web UI changes disks, data packs and cartridges: Insert in Drive 1
-  to 4 or the Data Drive in the Files page's Actions, and the Dashboard
-  shows what is in the drives and the cartridge slot, with Eject. Until
-  now it could only start one. A disk in another drive is moved (from
-  BMAtariST; the data drive and cartridges are new)
-- Screen captures: Shift+F12, or Take Screen Capture in the web UI, saves
-  the ADAM's picture as a PNG in the card's screencaptures folder. The web
-  UI's new Screen Captures page lists them or shows them as a gallery, to
-  view, download and delete (from BMA800XL 2.0, through BMAtariST)
-- Disks, data packs and cartridges with long names are remembered:
-  a path of more than 71 characters, as many of TOSEC's are, was in the
-  drive until the Pi was switched off, and then forgotten
-- FujiNet: data lost on the way (Wi-Fi) is sent again after 0.3 s, not 1 s,
-  and a reboot or shut down closes the connection, so FujiNet-PC knows at
-  once (both from BMCoco)
-- The menu's Network page shows the network clock's time, or that it isn't
-  set, and Sync Time Now asks at once (from BMA800XL 2.0)
-- Changing a Wi-Fi setting in the menu keeps a Wi-Fi key of 64 hex digits
-  (it was cut to 63 and put in quotes, which broke Wi-Fi) and a password
-  with a " in it
-- USB sticks can be exFAT, as those over 32 GB are sold (from BMDOS). The
-  SD card is still FAT32
-- Folders with many files should open faster in the menu's file browser:
-  what was read from the card or a USB stick is kept, up to 4 MB (from
-  BMAmiga, through BMTRS80)
-- Data packs are read and written a block (1 KB) at a time, not in two
-  halves, each a wait for the card; cartridges are read in one piece (from
-  BMAmiga)
-- Pi 5: Ethernet on boards of revision 1.7 and later, which have another
-  network chip (from Circle's develop branch)
-- Pi 4 and 5: a frame that is late for the display is shown without waiting
-  for the next refresh too. Three picture buffers instead of two, and three
-  display lists (from BMAtariST)
-- The picture keeps its shape on a display narrower than it, such as a 5:4
-  monitor (1280x1024): it was squashed to the display's width. On the Pi 3
-  and older a smaller Screen Size now narrows the picture as well as
-  shortening it
-- The CRT effect's scanlines no longer vanish on displays of more than 1080
-  lines, or curved and smooth without the GPU (from BMMacintosh)
-- Requests to the firmware from two cores can't mix up their answers, such
-  as the Pi 5's fan reading a wrong temperature (from BMDOS, and in Circle
-  since)
-- From Circle's develop branch: Circle's timer can't lose a tick and stop
-  for up to 72 minutes; keyboards and gamepads behind a USB hub can't
-  freeze USB (Pi Zero, 2 and 3); a late refill can't overwrite the HDMI
-  sound being played; unplugging a USB device can't stop the Pi 4 and 5;
-  and a USB device BMAdam has no use for keeps its address
-- The web UI's green and red buttons have their colours again
+Tested on a Raspberry Pi 5 and a Pi 4: TK5's start, its console, TSO, and shutting
+down from the menu, with development versions of the same day. The typewriter, 1442
+readers, blank disks, the installation of MVS from its tapes and the correction of
+the time zone were only tested with the PC simulator.
 
-Tested on a Raspberry Pi 5 8GB, in a short run: Buck Rogers from a data
-pack, 1942 (a MegaCart) as a cartridge, a screen capture, making a profile
-and Wi-Fi. Only in the PC tests so far: saving to a disk or a data pack
-with this version, starting with another profile, the updater, and FujiNet.
-Not tried: Ethernet on a Pi 5 of revision 1.7, exFAT USB sticks, and the Pi
-Zero, 2, 3 and 4 kernels, which build.
+Known problems:
 
-## 0.1.0 – 2026-11-29
-
-The first BMAdam: adamcore on the Pi, from BMTRS80 0.1.0 and BMTI994A's
-frame by frame front end. Thanks to Thomas Cherryhomes for adamcore, the
-emulator it runs, and for FujiNet.
-
-- The Coleco ADAM and the ColecoVision (with or without the Opcode Super
-  Game Module), with adamcore (Thomas Cherryhomes, GPL 3) built from its
-  submodule
-- Disk drives 1 to 4 and the data drive, which adamcore leaves to a
-  FujiNet, served from image files on the card by BMAdam's patch to it
-  (`adamcore_block_devices_patch.diff`): `.dsk` disk images (5:1
-  interleaved sectors, as ADAM emulators and FujiNet keep them) and `.ddp`
-  data packs, read and written; the computer reset starts the ADAM from
-  them, or SmartWriter
-- ColecoVision cartridges, up to 1 MB with MegaCart bank switching
-- The Super Game Module on an ADAM too (its sound chip; the ADAM has the
-  memory): Adventure Island said it needed one on the first Pi 5 run
-- The keyboard is hand controller 1 while an ADAM runs a cartridge, and
-  as the ADAM's keyboard its digits press the keypad too: on the first Pi
-  5 run, games asking for a number on the keypad got nothing from it
-- More fixes to adamcore, as patches: the ADAM decodes its control ports
-  by their top bits (the Cartsoft disks switch memory through port 78h),
-  and the keyboard answers "no key" (ADAMLink II waited for a key before
-  showing anything); a 256K `.dsk` is a data pack and read as one
-  (Evolution, Smart Filer)
-- The ADAM's keyboard from the ADAM Technical Reference Manual's key
-  table: the Smart Keys on F1 to F6, its other keys on F7 to F10 and the
-  editing keys, repeating as the table says
-- The hand controllers on USB gamepads (the keypad on the buttons), GPIO
-  joysticks and the numeric keypad; the keyboard as hand controller 1
-  (F11, always on a ColecoVision)
-- FujiNet: FujiNet-PC connects to BMAdam over the network ("Bus over IP",
-  adamcore's own link, on the host's TCP connections with BMApple2's
-  listening) and its devices join the ADAM's; BMAdam's empty drives are
-  left to it (Network, FujiNet). Tried in the PC simulator with
-  FujiNet-PC 1.6 for the ADAM: its CONFIG boots, lists its SD folder,
-  mounts a disk and starts it
-- The ROMs under the ADAM emulators' names or MAME's
-- The menu, web UI, USB sticks, Pi 4 and 5 display drivers and the rest
-  from BMTRS80 and BMTI994A
-- PC simulator tests: without ROMs, and with the user's ROMs and software
-  (SmartWriter, CP/M saving a file, a data pack, cartridges, a MegaCart)
-
-Tested on a Raspberry Pi 5 8GB: SmartWriter; CP/M, SmartBASIC, 2010 and
-Dragon's Lair from disk; Buck Rogers from a data pack; Donkey Kong, War
-Room, Asteroids, 1942 and Adventure Island (both MegaCarts) as cartridges,
-on an ADAM and on a ColecoVision with the Super Game Module; a USB
-gamepad; Wi-Fi and the web UI. FujiNet only in the PC simulator, with
-FujiNet-PC. The Pi Zero, 2, 3 and 4 kernels build but haven't been tried.
+- TK5's web and FTP servers don't run: they need Hercules's TCP/IP instruction
+- Compressed disk images (CCKD) and bzip2 compressed tapes aren't read
+- In one of five system generations on the PC, MVS once didn't find a program that
+  was there (abend S806). The cause isn't known

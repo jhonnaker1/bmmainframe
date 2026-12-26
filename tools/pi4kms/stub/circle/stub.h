@@ -1,11 +1,11 @@
 // The little of Circle that src/kms/*/display.cpp uses, for the PC
 // (test_display.cpp).
 //
-// This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+// This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
 // Raspberry Pi. See LICENSE for licensing details.
 
-#ifndef BMADAM_TEST_CIRCLE_STUB_H_
-#define BMADAM_TEST_CIRCLE_STUB_H_
+#ifndef BMMAINFRAME_TEST_CIRCLE_STUB_H_
+#define BMMAINFRAME_TEST_CIRCLE_STUB_H_
 
 #include <stdint.h>
 #include <stdlib.h>

@@ -1,8 +1,8 @@
 /*
- * posix_extra.c - POSIX functions SDLTRS and BMADAM use that
+ * posix_extra.c - POSIX functions SDLTRS and BMMAINFRAME use that
  * circle-newlib lacks.
  *
- * access(): BMADAM checks the ROMs and disks are there. Everything on
+ * access(): BMMAINFRAME checks the ROMs and disks are there. Everything on
  * the SD card can be read and written (from BMCoco and BMAtariST).
  *
  * chmod(), umask(): SDLTRS's "make a blank disk" (trs_mkdisk.c) sets a new
@@ -14,11 +14,11 @@
  *
  * From BMAtariST's src/port/posix_extra.c.
  *
- * This file is part of BMADAM, a bare metal TRS-80 emulator for the
+ * This file is part of BMMAINFRAME, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-#ifndef BMADAM_HOST_LIBC
+#ifndef BMMAINFRAME_HOST_LIBC
 
 #include <errno.h>
 #include <sys/stat.h>
@@ -44,4 +44,4 @@ mode_t umask(mode_t mask)
 	return 0;
 }
 
-#endif /* BMADAM_HOST_LIBC */
+#endif /* BMMAINFRAME_HOST_LIBC */

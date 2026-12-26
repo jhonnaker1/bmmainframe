@@ -19,7 +19,7 @@
 // start the web UI and network time. The TCP receive window per network
 // is from BMC64's viceapp.cpp.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 
 #include "network.h"
@@ -51,7 +51,7 @@
 #include "host.h"
 
 static const char FromNetwork[] = "network";
-#define HOSTNAME "bmadam"
+#define HOSTNAME "bmmainframe"
 #define FIRMWARE_PATH "SD:/firmware/"
 #define WPA_CONFIG "SD:/wpa_supplicant.conf"
 // TCP receive window, in segments. A larger window nearly doubles web UI
@@ -541,7 +541,7 @@ extern "C" void host_tcp_close_all(void) {
   }
 }
 
-// Listening (host_tcp_listen, for FujiNet-PC, which connects in; from
+// Listening (host_tcp_listen, for TN3270 programs, which connect in; from
 // BMApple2): a background task waits in Accept() and leaves the connection
 // it gets in s_accepted, which host_tcp_accept() moves into a slot. One
 // port only.

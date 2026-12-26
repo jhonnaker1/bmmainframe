@@ -21,7 +21,7 @@
 // Atari 800XL's name, settings file and the file types atari800 can start,
 // in place of BMC64's machines.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 
 #include "webui.h"
@@ -33,19 +33,19 @@
 #include <stdio.h>
 
 // The machine running (src/port/platform.c).
-extern "C" const char *bmadam_machine_text(void);
+extern "C" const char *bmmainframe_machine_text(void);
 
 namespace {
 
-// What the ADAM can start (emu_autostart_interrupt() in
-// src/port/platform.c): cartridges, and disk images and data packs, which
-// go in disk drive 1 or the data drive for the ADAM to start from.
+// What can be started (emu_autostart_interrupt() in src/port/platform.c):
+// jobs, which go in the card reader, tapes, which go on an empty drive, and
+// configurations of a mainframe.
 const char *const kRunTypes[] = {
-    "col", "rom", "bin", "dsk", "ddp", 0,
+    "jcl", "job", "cnf", "het", "aws", 0,
 };
 
 const WebUiMachine kMachine = {
-    "/bmadam.cfg", kRunTypes,
+    "/bmmainframe.cfg", kRunTypes,
 };
 
 char Lower(char c) {
@@ -59,7 +59,7 @@ const WebUiMachine *WebUiMachineGet(void) {
 }
 
 const char *WebUiMachineName(void) {
-  return bmadam_machine_text();
+  return bmmainframe_machine_text();
 }
 
 boolean WebUiMachineCanRun(const char *ext) {

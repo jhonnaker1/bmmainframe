@@ -17,15 +17,15 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Reads key=value options from cmdline.txt on the SD card, and from
-// bmadam.cfg, where the BMAdam menu saves its settings. A setting in
-// bmadam.cfg wins over the same option in cmdline.txt.
+// bmmainframe.cfg, where the BMMainframe menu saves its settings. A setting in
+// bmmainframe.cfg wins over the same option in cmdline.txt.
 //
 
-#ifndef BMADAM_OPTIONS_H_
-#define BMADAM_OPTIONS_H_
+#ifndef BMMAINFRAME_OPTIONS_H_
+#define BMMAINFRAME_OPTIONS_H_
 
 #include <circle/bcmpropertytags.h>
 

@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/update/logic.js:
 // BMA800XL's names, release zips (bma800xl-vX.Y.Z.zip) and files.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // The Update page's checks, kept free of the page so they can be tested with
 // Node (tools/update/test/). The Pi repeats its own checks when it applies
@@ -30,18 +30,18 @@
 // GitHub's release list for a repository ("owner/name", from updater.cfg).
 export const releasesUrl = (repo) =>
   "https://api.github.com/repos/" + repo + "/releases?per_page=100";
-export const MANIFEST = "bmadam-manifest.txt";
-export const UPDATE_PATH = "/bmadam-update.zip";
+export const MANIFEST = "bmmainframe-manifest.txt";
+export const UPDATE_PATH = "/bmmainframe-update.zip";
 
-// Files every release has had; a zip without them is not a BMAdam release.
+// Files every release has had; a zip without them is not a BMMainframe release.
 const CORE_FILES = ["bootcode.bin", "start.elf", "fixup.dat", "start4.elf", "fixup4.dat", "config.txt", "cmdline.txt"];
 // Files a complete release has: every board's kernel too.
 const KERNELS = ["kernel.img", "kernel7.img", "kernel8-32.img", "kernel8-rpi4.img",
   "kernel_2712.img"];
 const RELEASE_FILES = CORE_FILES.concat(KERNELS);
 
-// A release's zip on GitHub (the release workflow's): bmadam-v1.4.5.zip.
-const RELEASE_ZIP = /^bmadam-v?\d[\w.-]*\.zip$/;
+// A release's zip on GitHub (the release workflow's): bmmainframe-v1.4.5.zip.
+const RELEASE_ZIP = /^bmmainframe-v?\d[\w.-]*\.zip$/;
 
 // Compares "v5.1.10" and "5.1.9" numerically: < 0, 0 or > 0.
 export function compareVersions(a, b) {
@@ -90,7 +90,7 @@ export function findOfficial(releases, sha) {
   return null;
 }
 
-// Parses bmadam-manifest.txt; returns { target, files: Map(path -> size) }
+// Parses bmmainframe-manifest.txt; returns { target, files: Map(path -> size) }
 // for the version the zip installs.
 export function parseManifest(text) {
   let format = 0;
@@ -115,13 +115,13 @@ export function parseManifest(text) {
   return { target, files };
 }
 
-// A release from before the updater has no manifest. BMAdam recognises it from
-// the card's own bmadam-manifest.txt; here it only has to look like a release.
+// A release from before the updater has no manifest. BMMainframe recognises it from
+// the card's own bmmainframe-manifest.txt; here it only has to look like a release.
 // Returns { unpackedSize }.
 export function checkOlderPackage(entries) {
   const names = new Set(entries.filter((e) => !e.isDir).map((e) => e.name.toLowerCase()));
   for (const f of RELEASE_FILES) {
-    if (!names.has(f)) throw new Error("This is not a BMAdam release zip (no " + f + ").");
+    if (!names.has(f)) throw new Error("This is not a BMMainframe release zip (no " + f + ").");
   }
   if (entries.some((e) => e.flags & 1)) throw new Error("Encrypted zips are not supported.");
   return { unpackedSize: entries.reduce((n, e) => n + (e.isDir ? 0 : e.size), 0) };
@@ -135,13 +135,13 @@ export function olderReleaseWarning(tag) {
 
 // The warning for a zip that doesn't match an official release on GitHub.
 export const UNOFFICIAL_WARNING =
-  "This file doesn't match an official BMAdam release on GitHub, or GitHub couldn't be " +
+  "This file doesn't match an official BMMainframe release on GitHub, or GitHub couldn't be " +
   "reached to check it. It may be a test build, modified or damaged. Uploading and " +
-  "installing it is at your own risk. BMAdam still checks every file it installs against " +
+  "installing it is at your own risk. BMMainframe still checks every file it installs against " +
   "its recorded checksum, but can't tell whether the zip itself is genuine.";
 
 // Checks the zip's directory against its manifest. Throws an Error with a
-// message for the user; returns { target, unpackedSize, missing }. BMAdam
+// message for the user; returns { target, unpackedSize, missing }. BMMainframe
 // only needs the files the manifest lists, so a partial package (a test build
 // for one Pi model) is allowed: missing lists the usual release files it lacks.
 export function checkPackage(entries, manifest) {

@@ -2,9 +2,6 @@
 	path = third_party/circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
 	ignore = dirty
-[submodule "third_party/adamcore"]
-	path = third_party/adamcore
-	url = https://github.com/tschak909/adamcore
 [submodule "third_party/zlib"]
 	path = third_party/zlib
 	url = https://github.com/madler/zlib.git

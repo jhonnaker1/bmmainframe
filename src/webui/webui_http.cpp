@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_http.cpp, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 
 #include "webui_http.h"

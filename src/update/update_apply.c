@@ -21,7 +21,7 @@
 // BMA800XL (bma800xl-update.zip, bma800xl-manifest.txt), with the backup
 // marker's path buffer sized for its longer name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 
 #include "update_apply.h"
@@ -35,7 +35,7 @@
 #include "update_hash.h"
 #include "update_manifest.h"
 
-#define JOURNAL_HEADER "bmadam-update-journal 1"
+#define JOURNAL_HEADER "bmmainframe-update-journal 1"
 #define PATH_MAX_LEN 256
 
 // ---- small file helpers ----
@@ -348,7 +348,7 @@ static int find_old_backups(void *ctx, const char *name, int is_dir) {
 static void write_report(const up_plan *p, const char *bdir, const char *kdir,
                          struct text *t) {
   static const char *const titles[] = {"Replaced", "Added", "Kept (not replaced)"};
-  text_add(t, "BMAdam update report\n\nFrom: v%s\nTo:   %s\n\n",
+  text_add(t, "BMMainframe update report\n\nFrom: v%s\nTo:   %s\n\n",
            p->running[0] == 'v' ? p->running + 1 : p->running, p->target);
   text_add(t, "Original files are saved in %s (kernels in %s).\n", bdir, kdir);
   if (p->legacy) {
@@ -378,7 +378,7 @@ static void write_restore(const up_plan *p, const char *bdir, const char *kdir,
                           struct text *t) {
   const char *old = p->running[0] == 'v' ? p->running + 1 : p->running;
   text_add(t,
-           "How to go back to BMAdam v%s by hand\n"
+           "How to go back to BMMainframe v%s by hand\n"
            "\n"
            "If %s does not work for you, put the SD card in a computer and:\n"
            "\n"
@@ -500,7 +500,7 @@ int ua_apply(const up_plan *p, uz_zip *z, ua_progress_fn progress, void *ctx,
     char marker[PATH_MAX_LEN];
     snprintf(marker, sizeof(marker), "%s/" UA_MARKER, bdir);
     if (!exists(marker)) {
-      snprintf(err, errlen, "%s exists and was not made by BMAdam", bdir);
+      snprintf(err, errlen, "%s exists and was not made by BMMainframe", bdir);
       ua_rmtree(UA_TMP);
       free(chosen);
       return -1;
@@ -565,7 +565,7 @@ int ua_apply(const up_plan *p, uz_zip *z, ua_progress_fn progress, void *ctx,
   free(j.buf);
   finish();
   if (errors) {
-    snprintf(err, errlen, "%d file(s) could not be moved; see bmadam.log", errors);
+    snprintf(err, errlen, "%d file(s) could not be moved; see bmmainframe.log", errors);
   }
   return errors;
 }

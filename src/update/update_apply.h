@@ -20,24 +20,24 @@
 // Modified for BMA800XL from BMC64's src/update/update_apply.h: renamed for
 // BMA800XL (bma800xl-update.zip, bma800xl-manifest.txt).
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Applies an update plan: extract and verify the chosen files, then move the
 // originals into /backup and the new files into place, following a journal
 // so an interrupted update can be finished on the next boot.
 //
 
-#ifndef BMADAM_UPDATE_APPLY_H
-#define BMADAM_UPDATE_APPLY_H
+#ifndef BMMAINFRAME_UPDATE_APPLY_H
+#define BMMAINFRAME_UPDATE_APPLY_H
 
 #include "update_plan.h"
 #include "update_zip.h"
 
-#define UA_ZIP "/bmadam-update.zip"
+#define UA_ZIP "/bmmainframe-update.zip"
 #define UA_TMP "/update_tmp"
 #define UA_JOURNAL UA_TMP "/journal.txt"
 #define UA_BACKUP "/backup"
-#define UA_MARKER ".bmadam-backup"
+#define UA_MARKER ".bmmainframe-backup"
 
 typedef void (*ua_progress_fn)(void *ctx, const char *stage, const char *name,
                                int done, int total);

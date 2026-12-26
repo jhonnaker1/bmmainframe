@@ -17,12 +17,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The direct display driver's mode setting (stage 2): re-times the HDMI
 // port in use to another mode of the same size, through its pixel valve
 // (2 or 4), the HDMI encoder and its PHY, with the HVS channel restarted
-// to match. Only modes BMAdam knows (../common/modes.h) are switched between,
+// to match. Only modes BMMainframe knows (../common/modes.h) are switched between,
 // starting from a mode it recognises; if a step doesn't complete, the old
 // mode is put back.
 //
@@ -30,8 +30,8 @@
 // driver.
 //
 
-#ifndef BMADAM_KMS_PI4_MODESET_H_
-#define BMADAM_KMS_PI4_MODESET_H_
+#ifndef BMMAINFRAME_KMS_PI4_MODESET_H_
+#define BMMAINFRAME_KMS_PI4_MODESET_H_
 
 #include "hvs.h"
 #include "../common/modes.h"
@@ -48,7 +48,7 @@ public:
   // before anything else.
   void SetPort(unsigned port);
 
-  // The mode the port is running, if it is one BMAdam knows (with its
+  // The mode the port is running, if it is one BMMainframe knows (with its
   // nominal pixel clock, or the last one set here).
   bool Current(Timing *timing);
 

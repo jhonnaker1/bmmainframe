@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/update/update_view.c: BMA800XL's
 // name and boot files, and the text lengths on screen bounded.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // The update view. It draws its own 40x24 character screen and runs its own
 // input loop through update_host.h; it does not use the menus.
@@ -203,7 +203,7 @@ static void check_progress(void *ctx, const char *name, int done, int total) {
   (void)ctx;
   char line[COLS + 1];
   snprintf(line, sizeof(line), "Checking files %d/%d", done + 1, total);
-  status_screen("BMAdam UPDATE", line, name);
+  status_screen("BMMainframe UPDATE", line, name);
 }
 
 static void apply_progress(void *ctx, const char *stage, const char *name,
@@ -215,7 +215,7 @@ static void apply_progress(void *ctx, const char *stage, const char *name,
   } else {
     snprintf(line, sizeof(line), "%s...", stage);
   }
-  status_screen("BMAdam UPDATE", line, name);
+  status_screen("BMMainframe UPDATE", line, name);
 }
 
 // ---- the list ----
@@ -350,7 +350,7 @@ static const char *row_help(const list *l, const row *r) {
   case ROW_APPLY:
     return "Originals are saved in /backup";
   case ROW_LATER:
-    return "Keep bmadam-update.zip; ask next boot";
+    return "Keep bmmainframe-update.zip; ask next boot";
   case ROW_SKIP:
     return "Rename it so it is not offered again";
   default:
@@ -364,9 +364,9 @@ static void draw_list(const list *l) {
     return;
   }
   char buf[COLS + 1];
-  const char *title = p->direction < 0   ? "BMAdam UPDATE"
-                      : p->direction > 0 ? "BMAdam DOWNGRADE"
-                                         : "BMAdam REPAIR";
+  const char *title = p->direction < 0   ? "BMMainframe UPDATE"
+                      : p->direction > 0 ? "BMMainframe DOWNGRADE"
+                                         : "BMMainframe REPAIR";
   centered(0, title, col.fg);
   snprintf(buf, sizeof(buf), "Installed v%.12s -> %.12s", p->running,
            p->target);
@@ -515,8 +515,8 @@ static void rename_zip(const char *suffix) {
 
 static void not_a_package(const char *reason) {
   char text[256];
-  snprintf(text, sizeof(text), "bmadam-update.zip can't be used. %s", reason);
-  int b = ask("BMAdam UPDATE", text, "Rename it to .bad and continue",
+  snprintf(text, sizeof(text), "bmmainframe-update.zip can't be used. %s", reason);
+  int b = ask("BMMainframe UPDATE", text, "Rename it to .bad and continue",
               "Leave it and continue", NULL);
   if (b == 0) {
     rename_zip(".bad");
@@ -532,7 +532,7 @@ void uv_run(void) {
   memset(&m, 0, sizeof(m));
   memset(&p, 0, sizeof(p));
 
-  status_screen("BMAdam UPDATE", "Reading bmadam-update.zip", "");
+  status_screen("BMMainframe UPDATE", "Reading bmmainframe-update.zip", "");
   if (uz_open(&z, UA_ZIP, err, sizeof(err)) != 0) {
     not_a_package(err);
     return;
@@ -552,7 +552,7 @@ void uv_run(void) {
     snprintf(text, sizeof(text),
              "Every file already matches %s. There is nothing to update.",
              p.target);
-    if (ask("BMAdam UPDATE", text, "Delete bmadam-update.zip and continue",
+    if (ask("BMMainframe UPDATE", text, "Delete bmmainframe-update.zip and continue",
             "Leave it and continue", NULL) == 0) {
       sd_unlink(UA_ZIP);
     }
@@ -595,8 +595,8 @@ void uv_run(void) {
     }
     if (choice == CHOICE_SKIP) {
       if (ask("SKIP THIS UPDATE",
-              "bmadam-update.zip will be renamed to "
-              "bmadam-update.zip.skipped and not offered again.",
+              "bmmainframe-update.zip will be renamed to "
+              "bmmainframe-update.zip.skipped and not offered again.",
               "Skip it", "Back", NULL) == 0) {
         rename_zip(".skipped");
         break;
@@ -609,7 +609,7 @@ void uv_run(void) {
       if (p.items[i].replace) replace++; else keep++;
     }
     if (replace == 0) {
-      ask("BMAdam UPDATE", "No files are selected. Choose Replace for at "
+      ask("BMMainframe UPDATE", "No files are selected. Choose Replace for at "
           "least one file, or choose Not now.", "Back", NULL, NULL);
       continue;
     }
@@ -618,7 +618,7 @@ void uv_run(void) {
     ua_backup_dir(p.running, bdir, sizeof(bdir));
     snprintf(text, sizeof(text),
              "Replace or add %d file%s and keep %d. The originals are saved "
-             "in %s and /backup/kernel. BMAdam then reboots.",
+             "in %s and /backup/kernel. BMMainframe then reboots.",
              replace, replace == 1 ? "" : "s", keep, bdir);
     if (ask(p.direction > 0 ? "DOWNGRADE NOW?" : "UPDATE NOW?", text,
             "Yes, go ahead", "Back", NULL) != 0) {
@@ -632,7 +632,7 @@ void uv_run(void) {
       char msg[260];
       snprintf(msg, sizeof(msg), "The update stopped and nothing was "
                "changed. %s", err);
-      if (ask("UPDATE STOPPED", msg, "Back to the list", "Continue to BMAdam",
+      if (ask("UPDATE STOPPED", msg, "Back to the list", "Continue to BMMainframe",
               NULL) == 0) {
         continue;
       }
@@ -641,7 +641,7 @@ void uv_run(void) {
     uz_close(&z);
     char msg[260];
     if (rc == 0) {
-      snprintf(msg, sizeof(msg), "BMAdam is now %s. A report is in %s.",
+      snprintf(msg, sizeof(msg), "BMMainframe is now %s. A report is in %s.",
                p.target, bdir);
     } else {
       snprintf(msg, sizeof(msg), "Finished with problems: %.120s. To go "

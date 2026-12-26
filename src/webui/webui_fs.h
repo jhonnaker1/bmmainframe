@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_fs.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // Filesystem endpoints for the web UI: directory listing and download
 // (read-only) plus a single streamed upload path. All access is confined
@@ -56,7 +56,7 @@ void WebUiFsUpload(CSocket *socket, const char *query,
 
 // POST /api/fs/save?vol=SD&path=/settings.txt  <- the raw request body
 // replaces one of the editable config files (cmdline.txt, config.txt,
-// wpa_supplicant.conf, bmadam.cfg): up to 256 KB of
+// wpa_supplicant.conf, bmmainframe.cfg): up to 256 KB of
 // text, no NUL bytes. Written to "<name>.part", with the previous version
 // kept as "<name>.bak". Arguments are as for WebUiFsUpload. GET /api/fs/list
 // marks the editable entries with "edit":true.
@@ -82,28 +82,20 @@ void WebUiFsMkdir(CSocket *socket, const char *query);
 // answered if the new name is taken (a change of case only is allowed).
 void WebUiFsRename(CSocket *socket, const char *query);
 
-// POST /api/fs/autostart?vol=SD&path=/disks/x.po  -> queue the file to
-// be started: a disk image, put in the drive that boots it, and the
-// machine restarted. Answers 202 once queued; the outcome isn't reported.
+// POST /api/fs/autostart?vol=SD&path=/jobs/x.jcl  -> queue the file to be
+// started: a job, put in the card reader, or a configuration (.cnf), which
+// the mainframe is switched on with. Answers 202 once queued; the outcome
+// isn't reported.
 void WebUiFsAutostart(CSocket *socket, const char *query);
 
-// GET /api/media  -> {"media":[{"slot":"1","connected":true,
-// "vol":"SD","path":"/disks/x.dsk"},...]}: disk drives 1 to 4, 5 the data
-// drive and 6 the cartridge slot; an empty path for an empty one.
-void WebUiMedia(CSocket *socket);
-
-// POST /api/media/insert?slot=1&vol=SD&path=/disks/x.dsk  -> put a disk, data
-// pack or cartridge in, and POST /api/media/eject?slot=1  -> take it out; the
-// ADAM goes on running (a cartridge starts when it goes in, and the machine
-// is switched off and on when it comes out). A disk in another drive is
-// moved. Answers once it is done: 422 if it can't be read (what was there
-// stays in).
-void WebUiMediaInsert(CSocket *socket, const char *query);
-void WebUiMediaEject(CSocket *socket, const char *query);
+// GET /api/devices  -> {"devices":[{"address":"150","type":"3350",
+// "file":"mvsres.3350","problem":""},...]}: the mainframe's, with why it
+// doesn't have one that is off.
+void WebUiDevices(CSocket *socket);
 
 // GET /api/profiles  -> {"running":"main","message":"","profiles":[{"id":"main",
-// "name":"Main","machine":"Coleco ADAM",
-// "media":[{"drive":"Drive 1","image":"x.dsk"},...]},...]}
+// "name":"Main","machine":"mvs38j",
+// "media":[{"drive":"Configuration","image":"x.cnf"},...]},...]}
 void WebUiProfiles(CSocket *socket);
 
 // POST /api/profiles/switch?id=x, .../create?name=X, .../rename?id=x&name=X

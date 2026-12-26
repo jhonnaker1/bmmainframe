@@ -10,7 +10,7 @@
 //
 //   tools/pi4kms/run_tests.sh
 //
-// This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+// This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
 // Raspberry Pi. See LICENSE for licensing details.
 //
 
@@ -128,7 +128,7 @@ int main(void) {
   Display display;
   if (!display.Attach() || !display.SetPicture(832, 552, 0, 0, 1440, 1080, false) ||
       display.m_nBuffers != 3) {
-    printf("FAIL  three buffers for the ADAM's picture\n");
+    printf("FAIL  three buffers for the picture\n");
     return 1;
   }
   Run(display, "10 ms a frame", 10000, 0, true, 500, 99, 100.5);

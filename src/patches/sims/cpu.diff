@@ -1,0 +1,70 @@
+--- a/IBM360/ibm360_cpu.c
++++ b/IBM360/ibm360_cpu.c
+@@ -1760,7 +1760,30 @@
+         case OP_DIAG:
+                 if (flags & PROBLEM)
+                     storepsw(OPPSW, IRC_PRIV);
+-                else
++                else if ((addr1 & 0xffff) == 8) {
++                    /* Hercules and VM: a command for the console. It is shown,
++                       not done, and the answer is that it was, with no text */
++                    char    text[133];
++                    uint32  from = regs[reg1] & AMASK;
++                    uint32  len = regs[R2(reg)] & 0xffffff;
++                    uint32  n;
++                    for (n = 0; n < len && n < sizeof text - 1 && from + n < MEMSIZE; n++) {
++                        text[n] = ebcdic_to_ascii[(M[(from + n) >> 2] >> (8 * (3 - ((from + n) & 3)))) & 0xff];
++                        if (text[n] < ' ' || text[n] > '~')
++                            text[n] = '.';
++                    }
++                    while (n > 0 && text[n - 1] == ' ')
++                        n--;
++                    text[n] = 0;
++                    sim_printf("Command for Hercules, not done: %s\r\n", text);
++                    if (regs[R2(reg)] & 0x40000000) {     /* Wants the text */
++                        regs[(R2(reg) + 1) & 0xf] = 0;
++                        per_mod |= 1 << ((R2(reg) + 1) & 0xf);
++                    }
++                    regs[R2(reg)] = 0;
++                    per_mod |= 1 << R2(reg);
++                    cc = 0;
++                } else
+                     storepsw(OMPSW, reg);
+                 break;
+ 
+@@ -4390,7 +4413,7 @@
+                     src2 = (uint32)((src2L >> 32) & MMASK);
+                     dest = src2 + 1;
+                     /* If overflow, shift right 4 bits */
+-                    if (dest & CMASK) {
++                    if (dest & SNMASK) {
+                         dest >>= 4;
+                         e1 ++;
+                         if (e1 >= 128) {
+@@ -4403,7 +4426,7 @@
+                     if (fill)
+                        dest |= MSIGN;
+                  } else
+-                    dest = src2;
++                    dest = (uint32)(src2L >> 32);
+                  fpregs[reg1] = (((t_uint64)dest) << 32) | (fpregs[reg1] & LMASKL);
+                  break;
+ 
+@@ -4428,7 +4451,7 @@
+                     destL = src2L + 1;
+ 
+                     /* If overflow, shift right 4 bits */
+-                    if (destL & CMASKL) {
++                    if (destL & SNMASKL) {
+                         destL >>= 4;
+                         e1 ++;
+                         if (e1 >= 128) {
+@@ -5439,7 +5462,7 @@
+     if (Q370) {
+         uint32 t;
+         if (clk_state && (cregs[0] & 0x20000000) == 0) {
+-           t = tod_clock[1] + (13333333);
++           t = tod_clock[1] + (13653333);  /* 1/300 s, bit 51 is 1 us */
+            if (t < tod_clock[1])
+                 tod_clock[0]++;
+            tod_clock[1] = t;

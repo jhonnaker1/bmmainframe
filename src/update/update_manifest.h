@@ -20,9 +20,9 @@
 // Modified for BMA800XL from BMC64's src/update/update_manifest.h: renamed
 // for BMA800XL (bma800xl-update.zip, bma800xl-manifest.txt).
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
-// bmadam-manifest.txt: every file of every released version with its
+// bmmainframe-manifest.txt: every file of every released version with its
 // SHA-256 and size. Written by tools/update/gen_update_manifest.py.
 //
 //   # comment
@@ -31,12 +31,12 @@
 //   <version> <sha256> <size> <path>
 //
 
-#ifndef BMADAM_UPDATE_MANIFEST_H
-#define BMADAM_UPDATE_MANIFEST_H
+#ifndef BMMAINFRAME_UPDATE_MANIFEST_H
+#define BMMAINFRAME_UPDATE_MANIFEST_H
 
 #include <stdint.h>
 
-#define UM_NAME "bmadam-manifest.txt"
+#define UM_NAME "bmmainframe-manifest.txt"
 #define UM_FORMAT 1
 
 typedef struct {

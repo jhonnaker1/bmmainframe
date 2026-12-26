@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/assets/update/zip.js, unchanged.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Reads a zip that is already in memory: its directory, and single entries
 // (stored or deflate, unpacked with the browser's DecompressionStream).

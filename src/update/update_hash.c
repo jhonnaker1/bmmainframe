@@ -19,7 +19,7 @@
 //
 // From BMC64's src/update/update_hash.c, unchanged.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 
 #include "update_hash.h"

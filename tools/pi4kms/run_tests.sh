@@ -18,7 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 #
 # Tests the parts of the Pi 4's and Pi 5's direct display drivers
 # (src/kms/pi4/, src/kms/pi5/) that are pure calculation, and how they

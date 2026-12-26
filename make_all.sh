@@ -22,10 +22,10 @@
 # Modified for BMA800XL from BMC64's make_all.sh: rewritten for BMA800XL's
 # boards, its patches and the atari800 library.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 #
 # Builds the third party libraries (circle-stdlib: Circle and newlib, and the
-# Circle addons) and then the BMAdam kernel for one board:
+# Circle addons) and then the BMMainframe kernel for one board:
 #
 #   ./make_all.sh [pi0|pi2|pi3|pi4|pi5] [--skip-patches]
 #
@@ -79,20 +79,20 @@ case "$RASPI" in
 esac
 if [ "$RASPI" -ge 4 ]
 then
-    export BMADAM_AARCH=64
+    export BMMAINFRAME_AARCH=64
     CONFIGURE_PREFIX=(-p aarch64-none-elf-)
 else
-    export BMADAM_AARCH=32
+    export BMMAINFRAME_AARCH=32
     CONFIGURE_PREFIX=()
 fi
 
 if [ ! -f "$SRC_DIR/sdcard/config.txt" ]
 then
-    echo "Must be run from the BMAdam root directory." >&2
+    echo "Must be run from the BMMainframe root directory." >&2
     exit 1
 fi
 
-# newlib only uses makeinfo for its manuals, which BMAdam doesn't need.
+# newlib only uses makeinfo for its manuals, which BMMainframe doesn't need.
 # Without it, a stand-in writes empty ones.
 if ! command -v makeinfo >/dev/null 2>&1
 then
@@ -167,11 +167,10 @@ then
     nproc() { sysctl -n hw.ncpu; }
 fi
 
-if [ ! -f "$CIRCLE_HOME/Rules.mk" ] || [ ! -f "$SRC_DIR/third_party/adamcore/src/z80.c" ] ||
-   [ ! -f "$SRC_DIR/third_party/zlib/zlib.h" ]
+if [ ! -f "$CIRCLE_HOME/Rules.mk" ] || [ ! -f "$SRC_DIR/third_party/zlib/zlib.h" ]
 then
     echo "Fetching submodules..."
-    git -C "$SRC_DIR" submodule update --init third_party/adamcore third_party/zlib third_party/circle-stdlib
+    git -C "$SRC_DIR" submodule update --init third_party/zlib third_party/circle-stdlib
     git -C "$CIRCLE_STDLIB" submodule update --init libs/circle libs/circle-newlib
     git -C "$CIRCLE_HOME" submodule update --init addon/wlan/hostap
 fi

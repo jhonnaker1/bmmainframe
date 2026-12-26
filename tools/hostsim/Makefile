@@ -6,14 +6,14 @@
 #
 
 ROOT := ../..
-ADAMCORE_ROOT := $(ROOT)
-include $(ROOT)/src/port/adamcore.mk
+SIMS_ROOT := $(ROOT)
+include $(ROOT)/src/port/sims.mk
 
 CC ?= cc
 OUT := build
 
-CFLAGS = -O2 -g -DBMADAM_HOST_LIBC
-PORT_SRCS = platform.c menu.c osd.c fswrap.c usbsticks.c profiles.c $(ADAMCORE_PORT_SRCS)
+CFLAGS = -O2 -g -DBMMAINFRAME_HOST_LIBC
+PORT_SRCS = platform.c menu.c osd.c fswrap.c usbsticks.c profiles.c $(SIMS_PORT_SRCS)
 PORT_HEADERS = $(wildcard $(ROOT)/src/port/*.h) $(ROOT)/src/host.h
 
 ZLIB := $(ROOT)/third_party/zlib
@@ -23,31 +23,51 @@ include $(ROOT)/src/port/zlib.mk
 UPDATE_SRCS := update_boot.c update_view.c update_host.c update_apply.c update_plan.c \
                update_manifest.c update_zip.c update_hash.c
 
-OBJS := $(addprefix $(OUT)/adamcore/,$(ADAMCORE_SRCS:.c=.o)) \
+MAINFRAME_OBJS := $(addprefix $(OUT)/sims/,$(SIMS_SRCS:.c=.o)) \
+        $(addprefix $(OUT)/glue/,$(SIMS_GLUE_SRCS:.c=.o))
+
+OBJS := $(MAINFRAME_OBJS) \
         $(addprefix $(OUT)/port/,$(PORT_SRCS:.c=.o)) \
         $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) \
         $(addprefix $(OUT)/update/,$(UPDATE_SRCS:.c=.o) sd_fs_posix.o sd_fs_file.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
-all: $(OUT)/bmadam_sim $(OUT)/drives_test
+all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test
 
-$(OUT)/drives_test: drives_test.c $(ROOT)/src/port/machine.c $(PORT_HEADERS) \
-                    $(addprefix $(OUT)/adamcore/,$(ADAMCORE_SRCS:.c=.o))
-	$(CC) $(CFLAGS) -std=gnu11 -fsanitize=address,undefined -I $(ROOT)/src/port \
-	      -I $(ADAMCORE)/include -I $(ADAMCORE)/src -Wall -Wno-unused-function -o $@ $< \
-	      $(addprefix $(OUT)/adamcore/,$(ADAMCORE_SRCS:.c=.o)) -lm
+# The mainframe and its terminals alone, by a script (see headless.c).
+$(OUT)/headless: $(OUT)/headless.o $(MAINFRAME_OBJS) $(OUT)/port/term3270.o $(OUT)/port/terminals.o \
+                 $(OUT)/port/tapefile.o $(OUT)/port/diskcache.o $(OUT)/port/newdisk.o \
+                 $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o))
+	$(CC) -o $@ $^ -lm
 
-$(OUT)/bmadam_sim: $(OBJS)
+# Tapes alone (see tapefile_test.c).
+$(OUT)/tapefile_test: tapefile_test.c $(OUT)/port/tapefile.o $(OUT)/port/term3270.o \
+                      $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) $(PORT_HEADERS)
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -I $(ZLIB) -o $@ $(filter %.c %.o,$^)
+
+# The disks' tracks in memory alone (see diskcache_test.c).
+$(OUT)/diskcache_test: diskcache_test.c $(OUT)/port/diskcache.o $(PORT_HEADERS)
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -o $@ $(filter %.c %.o,$^)
+
+$(OUT)/headless.o: headless.c $(PORT_HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -c -o $@ $<
+
+$(OUT)/bmmainframe_sim: $(OBJS)
 	$(CC) -o $@ $(OBJS) -lm -lpthread
 
-$(OUT)/adamcore/%.o: $(ADAMCORE)/src/%.c $(wildcard $(ADAMCORE)/src/*.h) \
-                     $(wildcard $(ADAMCORE)/include/*.h)
+SIMS_HEADERS := $(wildcard $(SIMS)/*.h) $(wildcard $(SIMS)/IBM360/*.h)
+$(OUT)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS)
 	@mkdir -p $(dir $@)
-	@$(CC) $(CFLAGS) $(ADAMCORE_CFLAGS) -c -o $@ $<
+	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
 
-$(OUT)/port/%.o: $(ROOT)/src/port/%.c $(PORT_HEADERS) $(wildcard $(ADAMCORE)/include/*.h)
+$(OUT)/glue/%.o: $(ROOT)/src/port/%.c $(PORT_HEADERS) $(SIMS_HEADERS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -std=gnu11 -I $(ROOT)/src/port -I $(ADAMCORE)/include -I $(ADAMCORE)/src \
+	$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
+
+$(OUT)/port/%.o: $(ROOT)/src/port/%.c $(PORT_HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=gnu11 -I $(ROOT)/src/port -I $(ZLIB) \
 	      -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -c -o $@ $<
 
 $(OUT)/zlib/%.o: $(ZLIB)/%.c
@@ -55,7 +75,7 @@ $(OUT)/zlib/%.o: $(ZLIB)/%.c
 	@$(CC) $(CFLAGS) $(ZLIB_CFLAGS) -c -o $@ $<
 
 UPDATE_HEADERS := $(wildcard $(ROOT)/src/update/*.h) $(ROOT)/src/sdcard/sd_fs.h \
-                  $(ROOT)/src/host.h $(ROOT)/src/port/bmadam.h
+                  $(ROOT)/src/host.h $(ROOT)/src/port/bmmainframe.h
 $(OUT)/update/%.o: $(ROOT)/src/update/%.c $(UPDATE_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -std=gnu11 -I $(ZLIB) -Wall -Wextra -c -o $@ $<
@@ -68,8 +88,7 @@ $(OUT)/update/sd_fs_file.o: $(ROOT)/src/sdcard/sd_fs_file.c $(UPDATE_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wall -Wextra -c -o $@ $<
 
-$(OUT)/host_sim.o: host_sim.c live.h $(ROOT)/src/host.h $(ROOT)/src/port/screen_capture.h \
-                     $(ROOT)/src/port/web_media.h $(ROOT)/src/port/profiles.h
+$(OUT)/host_sim.o: host_sim.c live.h $(PORT_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wall -c -o $@ $<
 

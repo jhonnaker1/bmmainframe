@@ -20,11 +20,11 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/update/update.js:
 // BMA800XL's names.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // The Update page: shows the latest releases, checks a downloaded release zip
-// and uploads it to the card as /bmadam-update.zip. BMAdam applies it on the
-// next boot, where the user picks Replace or Keep for each file in BMAdam's
+// and uploads it to the card as /bmmainframe-update.zip. BMMainframe applies it on the
+// next boot, where the user picks Replace or Keep for each file in BMMainframe's
 // update view.
 //
 //   logic.js   checks that don't need the page (tested with Node)
@@ -126,7 +126,7 @@ async function showCardState() {
   try {
     const data = await api.listDir("", "/");
     vol = data.vol || vol;
-    const zip = (data.entries || []).find((e) => !e.dir && e.name.toLowerCase() === "bmadam-update.zip");
+    const zip = (data.entries || []).find((e) => !e.dir && e.name.toLowerCase() === "bmmainframe-update.zip");
     el("up-waiting").hidden = !zip;
     if (zip) el("up-waiting-size").textContent = fmtBytes(zip.size);
   } catch (err) {
@@ -184,7 +184,7 @@ async function checkFile(file) {
     s.ok();
   } catch (err) { s.fail(err.message); return; }
 
-  // A zip without a manifest is a release from before the updater: BMAdam
+  // A zip without a manifest is a release from before the updater: BMMainframe
   // recognises it from the card's own manifest. Its version comes from GitHub.
   let older = false;
   let partial = false;
@@ -194,7 +194,7 @@ async function checkFile(file) {
     if (entry) {
       manifest = parseManifest(new TextDecoder().decode(await readEntry(bytes, entry)));
       info = checkPackage(entries, manifest);
-      const what = "BMAdam " + info.target + ", " + manifest.files.size + " files";
+      const what = "BMMainframe " + info.target + ", " + manifest.files.size + " files";
       if (info.missing.length) {
         // Not a full release (for example a test build for one Pi model).
         s.warn(what + "; not a complete release (no " + info.missing.join(", ") + ")");
@@ -207,7 +207,7 @@ async function checkFile(file) {
       older = true;
       const root = (await api.listDir(vol, "/")).entries || [];
       if (!root.some((e) => !e.dir && e.name.toLowerCase() === MANIFEST)) {
-        throw new Error("it is a release from before the updater, which BMAdam recognises " +
+        throw new Error("it is a release from before the updater, which BMMainframe recognises " +
                         "from the card's " + MANIFEST + ", and the card has none");
       }
       s.ok("a release from before the updater");
@@ -232,13 +232,13 @@ async function checkFile(file) {
     }
     if (!match) {
       match = findKnownRelease(OFFICIAL_RELEASES, sha);
-      where = "in BMAdam's list of releases";
+      where = "in BMMainframe's list of releases";
     }
     if (!match) {
       throw Object.assign(new Error(githubError
         ? "couldn't check it against GitHub (" + githubError.message + ") and it isn't a " +
-          "release BMAdam knows"
-        : "it doesn't match any official BMAdam release"), { unverified: true });
+          "release BMMainframe knows"
+        : "it doesn't match any official BMMainframe release"), { unverified: true });
     }
     if (older) {
       info.target = match.release.tag_name;
@@ -254,13 +254,13 @@ async function checkFile(file) {
     unofficial = true;
   }
 
-  // Without a manifest or a GitHub match the version isn't known here; BMAdam
+  // Without a manifest or a GitHub match the version isn't known here; BMMainframe
   // works it out from the card's manifest when it starts.
   const known = !!info.target;
   const direction = known ? compareVersions(info.target, installed) : 0;
   s = step("Version");
   if (!known) {
-    s.warn("unknown; BMAdam recognises it from the card's " + MANIFEST + " when it starts");
+    s.warn("unknown; BMMainframe recognises it from the card's " + MANIFEST + " when it starts");
   } else {
     s.ok(direction > 0 ? "update from v" + installed + " to " + info.target
        : direction === 0 ? info.target + " is already installed; this repairs missing or damaged files"
@@ -287,7 +287,7 @@ async function checkFile(file) {
     el("up-msg").textContent = warnings.join(" ");
   }
   el("up-go").textContent = unofficial ? "Upload anyway, at my own risk"
-    : direction < 0 ? "Upload downgrade to BMAdam" : "Upload to BMAdam";
+    : direction < 0 ? "Upload downgrade to BMMainframe" : "Upload to BMMainframe";
   el("up-go").hidden = false;
 }
 
@@ -304,7 +304,7 @@ async function uploadPending() {
       onProgress: (f) => { msg.textContent = "Uploading… " + Math.round(f * 100) + "%"; },
     });
     const data = await api.listDir(vol, "/");
-    const zip = (data.entries || []).find((e) => e.name.toLowerCase() === "bmadam-update.zip");
+    const zip = (data.entries || []).find((e) => e.name.toLowerCase() === "bmmainframe-update.zip");
     if (!zip || zip.size !== file.size) throw new Error("the file on the card has the wrong size");
     msg.textContent = target + " is on the card. It is installed on the next boot.";
     if (older) {
@@ -322,15 +322,15 @@ async function uploadPending() {
 
 async function rebootToUpdate() {
   if (!(await popupConfirm({
-    title: "Reboot BMAdam now?",
-    text: "After the reboot, BMAdam shows its update view, where you choose which files to replace.",
+    title: "Reboot BMMainframe now?",
+    text: "After the reboot, BMMainframe shows its update view, where you choose which files to replace.",
     ok: "Reboot",
   }))) {
     return;
   }
   try {
     await api.reboot();
-    el("up-waiting-msg").textContent = "Rebooting… continue in BMAdam's update view.";
+    el("up-waiting-msg").textContent = "Rebooting… continue in BMMainframe's update view.";
   } catch (err) {
     el("up-waiting-msg").textContent = "Reboot failed: " + err.message;
   }
@@ -338,7 +338,7 @@ async function rebootToUpdate() {
 
 async function removeWaiting() {
   if (!(await popupConfirm({
-    title: "Delete bmadam-update.zip from the card?", ok: "Delete", danger: true,
+    title: "Delete bmmainframe-update.zip from the card?", ok: "Delete", danger: true,
   }))) return;
   try {
     await api.deleteFile(vol, UPDATE_PATH);
@@ -352,18 +352,18 @@ async function removeWaiting() {
 
 const TEMPLATE = `
   <div class="card">
-    <h2><span class="c-ico">⇪</span>Update BMAdam</h2>
+    <h2><span class="c-ico">⇪</span>Update BMMainframe</h2>
     <dl class="kv"><dt>Installed</dt><dd id="up-installed">—</dd></dl>
     <div class="up-releases" id="up-releases"></div>
     <p class="fb-note">Download a release, then drop the zip below. It is checked, copied to the
-      card as bmadam-update.zip and installed on the next boot, where you choose which files to
+      card as bmmainframe-update.zip and installed on the next boot, where you choose which files to
       replace. Files you changed are kept unless you choose otherwise, and the originals are
       saved in /backup.</p>
   </div>
 
   <div class="card up-waiting" id="up-waiting" hidden>
     <h2><span class="c-ico">⟳</span>Update waiting</h2>
-    <p>bmadam-update.zip (<span id="up-waiting-size"></span>) is on the card and is installed on
+    <p>bmmainframe-update.zip (<span id="up-waiting-size"></span>) is on the card and is installed on
       the next boot.</p>
     <div class="up-buttons">
       <button class="btn btn-reboot" id="up-reboot">Reboot to update</button>
@@ -379,7 +379,7 @@ const TEMPLATE = `
       <span>Drop the downloaded zip here, or click to choose it</span>
     </label>
     <ul class="up-steps" id="up-steps"></ul>
-    <button class="btn btn-primary" id="up-go" hidden>Upload to BMAdam</button>
+    <button class="btn btn-primary" id="up-go" hidden>Upload to BMMainframe</button>
     <p class="msg" id="up-msg"></p>
   </div>
 
@@ -415,7 +415,7 @@ export async function showUpdate() {
   } catch (err) {
     installed = "";
   }
-  el("up-installed").textContent = installed ? "BMAdam v" + installed : "—";
+  el("up-installed").textContent = installed ? "BMMainframe v" + installed : "—";
   showReleases();
   showCardState();
 }

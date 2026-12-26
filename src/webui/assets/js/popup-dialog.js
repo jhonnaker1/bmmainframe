@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Taken into BMAdam unchanged but for this comment.
+// Taken into BMMainframe unchanged but for this comment.
 //
 // The web UI's pop-up for questions, choices and names, in place of the
 // browser's confirm() and prompt() (the Update page). One modal <dialog>,

@@ -1,22 +1,21 @@
 /*
- * usbsticks.c - USB sticks for BMAdam.
+ * usbsticks.c - USB sticks for BMMainframe.
  *
  * The kernel mounts up to three FAT USB sticks as the FatFs volumes "USB:",
  * "USB2:" and "USB3:" (src/kernel.cpp, from BMA800XL). The menu's file
  * browser only knows the card's folders, so while a stick is in it shows
  * as a folder of that name in the card's top folder ("/USB:"), and a path
- * in it ("/USB:/games/x.dsk") stands for the stick's ("USB:/games/x.dsk").
+ * in it ("/USB:/jobs/x.jcl") stands for the stick's ("USB:/jobs/x.jcl").
  * On the Pi, fswrap.c puts the folders in the listing and the paths through
- * bmadam_usb_path() for every file call.
+ * bmmainframe_usb_path() for every file call.
  *
- * Pulling a stick out takes the disks and data packs loaded from it out of
- * their drives (once a second, from platform.c); bmadam.cfg keeps them, so
- * they are put in again at the next boot with the stick in. A cartridge is
- * read into memory when it goes in, so it stays in the slot.
+ * Pulling a stick out with the mainframe's disks on it switches the mainframe
+ * off (once a second, from platform.c); bmmainframe.cfg still names the system,
+ * which runs again at the next boot with the stick in.
  *
  * From BMTI994A's usbsticks.c (after BMApple2's and BMA800XL's USB sticks).
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -25,8 +24,9 @@
 #include <strings.h>
 
 #include "../host.h"
-#include "adam_machine.h"
-#include "bmadam.h"
+#include "mainframe.h"
+#include "osd.h"
+#include "bmmainframe.h"
 
 /* The folder names the sticks have in the card's top folder. */
 static const char *const kVolume[HOST_USB_STICKS] = {"USB:", "USB2:", "USB3:"};
@@ -35,7 +35,7 @@ static const char *const kVolume[HOST_USB_STICKS] = {"USB:", "USB2:", "USB3:"};
    the simulator) or the slashes at its start. */
 static const char *after_root(const char *path)
 {
-	const char *root = bmadam_sd_root();
+	const char *root = bmmainframe_sd_root();
 	size_t len = strlen(root);
 	while (len > 0 && root[len - 1] == '/')
 		len--;
@@ -46,7 +46,7 @@ static const char *after_root(const char *path)
 	return path;
 }
 
-int bmadam_usb_path(const char *path, char *out, size_t size)
+int bmmainframe_usb_path(const char *path, char *out, size_t size)
 {
 	const char *p;
 	int n;
@@ -69,13 +69,13 @@ int bmadam_usb_path(const char *path, char *out, size_t size)
 	return -1;
 }
 
-int bmadam_usb_stick_of(const char *path)
+int bmmainframe_usb_stick_of(const char *path)
 {
 	char real[1024];
-	int n = bmadam_usb_path(path, real, sizeof(real));
+	int n = bmmainframe_usb_path(path, real, sizeof(real));
 	if (n >= 0 || path == NULL)
 		return n;
-	/* A stick's own path ("USB:/x.dsk", or "usb/x.dsk" in the simulator) */
+	/* A stick's own path ("USB:/x.cnf", or "usb/x.cnf" in the simulator) */
 	while (path[0] == '.' && path[1] == '/')
 		path += 2;
 	for (n = 0; n < HOST_USB_STICKS; n++) {
@@ -86,7 +86,7 @@ int bmadam_usb_stick_of(const char *path)
 	return -1;
 }
 
-int bmadam_usb_is_card_root(const char *path)
+int bmmainframe_usb_is_card_root(const char *path)
 {
 	const char *p;
 	if (path == NULL)
@@ -99,7 +99,7 @@ int bmadam_usb_is_card_root(const char *path)
 	return *p == '\0' || strcmp(p, ".") == 0 || strcmp(p, "./") == 0;
 }
 
-const char *bmadam_usb_folder(int i)
+const char *bmmainframe_usb_folder(int i)
 {
 	int n;
 	for (n = 0; n < HOST_USB_STICKS; n++) {
@@ -109,24 +109,22 @@ const char *bmadam_usb_folder(int i)
 	return NULL;
 }
 
-/* Takes the disks and data packs loaded from stick N out of their drives.
-   What the ADAM wrote went straight to them; bmadam.cfg still names
-   them. */
+/* The mainframe can't run on without its disks: what it wrote in the last
+   second is lost. bmmainframe.cfg still names the system. */
 static void eject_stick(int n)
 {
-	int ejected = 0;
-	int drive;
-	for (drive = 0; drive < ADAM_DRIVES; drive++) {
-		const char *path = adam_media_path(drive);
-		if (path[0] == '\0' || bmadam_usb_stick_of(path) != n)
-			continue;
-		adam_media_insert(drive, NULL);
-		ejected++;
+	int i;
+	for (i = 0; mf_is_on() && i < mf_device_count(); i++) {
+		if (mf_device(i)->online && bmmainframe_usb_stick_of(mf_device(i)->path) == n) {
+			mf_power_off();
+			osd_notify("The mainframe's USB stick was removed");
+			break;
+		}
 	}
-	printf("BMAdam: USB stick %s removed: %d disk(s) taken out\n", kVolume[n], ejected);
+	printf("BMMainframe: USB stick %s removed\n", kVolume[n]);
 }
 
-void bmadam_check_usb_sticks(void)
+void bmmainframe_check_usb_sticks(void)
 {
 	static unsigned last[HOST_USB_STICKS];
 	int n;

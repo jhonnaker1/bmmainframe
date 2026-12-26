@@ -1,0 +1,333 @@
+--- a/IBM360/ibm360_dasd.c
++++ b/IBM360/ibm360_dasd.c
+@@ -60,7 +60,7 @@
+ 
+ #ifdef NUM_DEVS_DASD
+ #define UNIT_V_TYPE        (UNIT_V_UF + 0)
+-#define UNIT_TYPE          (0xf << UNIT_V_TYPE)
++#define UNIT_TYPE          (0x1f << UNIT_V_TYPE)
+ 
+ #define GET_TYPE(x)        ((UNIT_TYPE & (x)) >> UNIT_V_TYPE)
+ #define SET_TYPE(x)         (UNIT_TYPE & ((x) << UNIT_V_TYPE))
+@@ -136,10 +136,10 @@
+ /* Holds the current track and head */
+ #define CCH                u4
+ #define DK_V_TRACK         8
+-#define DK_M_TRACK         0x3ff00     /* Max 1024 cylinders */
++#define DK_M_TRACK         0xffff00    /* Max 65536 cylinders */
+ #define DK_V_HEAD          0
+ #define DK_M_HEAD          0xff        /* Max 256 heads */
+-#define DK_IDLE            0x80000     /* Drive is idle */
++#define DK_IDLE            0x40000000  /* Drive is idle */
+ 
+ /* u5 */
+ /* Sense bytes 0,1,2,3, rest generated */
+@@ -195,6 +195,9 @@
+      uint8              ovfl;    /* Current record overflow record */
+      uint16             count;   /* Remaining in current operation */
+      int                rcount;  /* Number of rotations without command */
++     uint8              dirty[256]; /* Tracks of cylinder to be written */
++     int                cyls;    /* Cylinders in the image */
++     uint8              have[256]; /* Tracks of cylinder read from the file */
+ };
+ 
+ struct disk_t
+@@ -222,6 +225,12 @@
+        {"3340-2" ,698, 12,  8535, 24,  0x40, 0x02},   /*  69.89 M */
+        {"3350",   559, 30, 19290, 24,  0x50, 0x00},   /* 304.80 M */
+        {"3375",   962, 12, 36000, 24,  0x75, 0x00},   /* 369.30 M */
++       {"3380",   885, 15, 47476, 24,  0x80, 0x02},   /* 630.24 M */
++       {"3380-E",1770, 15, 47476, 24,  0x80, 0x0a},   /* 1260.5 M */
++       {"3380-K",2655, 15, 47476, 24,  0x80, 0x1e},   /* 1890.7 M */
++       {"3390",  1113, 15, 56664, 24,  0x90, 0x02},   /* 946.01 M */
++       {"3390-2",2226, 15, 56664, 24,  0x90, 0x06},   /* 1892.0 M */
++       {"3390-3",3339, 15, 56664, 24,  0x90, 0x0a},   /* 2838.0 M */
+        {"5625",   403, 20,  7294,  6,  0x14, 0x00},   /*  56.00 M */
+        {NULL, 0}
+ };
+@@ -242,6 +251,8 @@
+ uint8               dasd_startio(UNIT *uptr) ;
+ uint8               dasd_startcmd(UNIT *uptr,  uint8 cmd) ;
+ uint8               dasd_haltio(uint16 addr);
++int                 dasd_save(UNIT *uptr);
++static void         dasd_track(UNIT *uptr);
+ t_stat              dasd_srv(UNIT *);
+ t_stat              dasd_boot(int32, DEVICE *);
+ void                dasd_ini(UNIT *, t_bool);
+@@ -410,6 +421,36 @@
+ #endif
+ #endif
+ 
++#if NUM_DEVS_DASD > 6
++/* The rest, all the same */
++#define DASD_UNIT(a)  {UDATA(&dasd_srv, UNIT_DASD, 0), 0, UNIT_ADDR(a)}
++#define DASD_DEVICE(d_dev, d_unit, d_dib, d_name, a)                                     \
++UNIT                d_unit[] = {                                              \
++    DASD_UNIT(a), DASD_UNIT(a + 1), DASD_UNIT(a + 2), DASD_UNIT(a + 3),       \
++    DASD_UNIT(a + 4), DASD_UNIT(a + 5), DASD_UNIT(a + 6), DASD_UNIT(a + 7)    \
++};                                                                            \
++struct dib d_dib = { 0xF8, NUM_UNITS_DASD, dasd_startio, dasd_startcmd, NULL,   \
++                        d_unit, dasd_ini};                                      \
++DEVICE              d_dev = {                                                 \
++    d_name, d_unit, NULL, dasd_mod,                                               \
++    NUM_UNITS_DASD, 8, 15, 1, 8, 8,                                           \
++    NULL, NULL, &dasd_reset, &dasd_boot, &dasd_attach, &dasd_detach,          \
++    &d_dib, DEV_DISABLE | DEV_DEBUG, 0, dev_debug,                              \
++    NULL, NULL, &dasd_help, NULL, NULL, &dasd_description                     \
++}
++
++DASD_DEVICE(ddg_dev, ddg_unit, ddg_dib, "DG", 0x260);
++DASD_DEVICE(ddh_dev, ddh_unit, ddh_dib, "DH", 0x268);
++DASD_DEVICE(ddi_dev, ddi_unit, ddi_dib, "DI", 0x270);
++DASD_DEVICE(ddj_dev, ddj_unit, ddj_dib, "DJ", 0x278);
++DASD_DEVICE(ddk_dev, ddk_unit, ddk_dib, "DK", 0x360);
++DASD_DEVICE(ddl_dev, ddl_unit, ddl_dib, "DL", 0x368);
++DASD_DEVICE(ddm_dev, ddm_unit, ddm_dib, "DM", 0x370);
++DASD_DEVICE(ddn_dev, ddn_unit, ddn_dib, "DN", 0x378);
++DASD_DEVICE(ddo_dev, ddo_unit, ddo_dib, "DO", 0x380);
++DASD_DEVICE(ddp_dev, ddp_unit, ddp_dib, "DP", 0x388);
++#endif
++
+ uint8  dasd_startio(UNIT *uptr) {
+     DEVICE         *dptr = find_dev_from_unit(uptr);
+     int            unit = (uptr - dptr->units);
+@@ -507,6 +548,7 @@
+     data->rec = data->klen = 0;
+     data->rpos = data->count = data->dlen = 0;
+     data->tstart = (uptr->CCH & 0xff) * data->tsize;
++    dasd_track(uptr);
+     rec = &data->cbuf[data->rpos + data->tstart];
+     /* Skip forward until we reach pos */
+     for (data->tpos = 0; data->tpos < pos; data->tpos++) {
+@@ -568,6 +610,22 @@
+      }
+ }
+ 
++/* Reads the track the head is on, if it isn't in the cylinder buffer yet */
++static void
++dasd_track(UNIT *uptr)
++{
++    struct dasd_t      *data = (struct dasd_t *)(uptr->up7);
++    uint32              hd = data->tstart / data->tsize;
++
++    if (hd >= disk_type[GET_TYPE(uptr->flags)].heads || data->have[hd])
++        return;
++    data->have[hd] = 1;
++    if (sim_fseek(uptr->fileref, data->cpos + data->tstart, SEEK_SET) != 0 ||
++        sim_fread(&data->cbuf[data->tstart], 1, data->tsize, uptr->fileref) != data->tsize)
++        sim_messagef(SCPE_IOERR, "Drive %03x: cylinder %d can't be read\r\n",
++             GET_UADDR(uptr->CMD), data->ccyl);
++}
++
+ /* Handle processing of disk requests. */
+ t_stat dasd_srv(UNIT * uptr)
+ {
+@@ -666,18 +724,22 @@
+         uint32 tsize = data->tsize * disk_type[type].heads;
+         if (uptr->CMD & DK_CYL_DIRTY) {
+               sim_debug(DEBUG_DETAIL, dptr, "Save unit=%d cyl=%d %x\n", unit, data->ccyl, data->cpos);
+-              (void)sim_fseek(uptr->fileref, data->cpos, SEEK_SET);
+-              (void)sim_fwrite(data->cbuf, 1, tsize, uptr->fileref);
+-              uptr->CMD &= ~DK_CYL_DIRTY;
++              if (dasd_save(uptr) < 0) {
++                  sim_messagef(SCPE_IOERR, "Drive %03x: cylinder %d can't be written\r\n",
++                       addr, data->ccyl);
++                  memset(data->dirty, 0, sizeof(data->dirty));
++                  uptr->CMD &= ~DK_CYL_DIRTY;
++              }
+         }
+         data->ccyl = data->cyl;
+         data->cpos = sizeof(struct dasd_header) + (data->ccyl * tsize);
+         sim_debug(DEBUG_DETAIL, dptr, "Load unit=%d cyl=%d %x\n", unit, data->cyl, data->cpos);
+-        (void)sim_fseek(uptr->fileref, data->cpos, SEEK_SET);
+-        (void)sim_fread(data->cbuf, 1, tsize, uptr->fileref);
++        /* Its tracks are read when they are needed */
++        memset(data->have, 0, sizeof(data->have));
+         state = DK_POS_INDEX;
+         goto ntrack;
+     }
++    dasd_track(uptr);
+     sim_debug(DEBUG_POS, dptr, "state unit=%d %02x %d\n", unit, state, data->tpos);
+ 
+     rec = &data->cbuf[data->rpos + data->tstart];
+@@ -745,9 +807,10 @@
+ ntrack:
+          uptr->CMD &= ~DK_SRCOK;
+          data->tstart = data->tsize * (uptr->CCH & 0xff);
++         dasd_track(uptr);
+          data->tpos = data->rpos = 0;
+          if (cmd == 0) {
+-             if (++data->rcount == 10) {
++             if (++data->rcount >= 10) {
+                  uptr->CCH |= DK_IDLE;
+                  break;
+              }
+@@ -1111,7 +1174,7 @@
+          }
+ 
+          /* Check if seek valid */
+-         if ((buf[0] | buf[1] | buf[4]) != 0 || trk > disk_type[type].cyl
++         if ((buf[0] | buf[1] | buf[4]) != 0 || trk >= data->cyls
+                   || hd >= disk_type[type].heads)  {
+              uptr->LCMD = cmd;
+              uptr->CMD &= ~(0xff);
+@@ -1201,6 +1264,10 @@
+          if (disk_type[type].dev_type >= 0x30) {
+              /* Clear bits which have no meaning in simulator */
+              ch &= 0xFC;
++         }
++         if (disk_type[type].dev_type >= 0x80) {
++             /* Nor do a 3380 and 3390's two bits of authorization */
++             ch &= 0xF8;
+          }
+          if ((ch & ~(DK_MSK_SK|DK_MSK_WRT)) != 0) {
+              sim_debug(DEBUG_DETAIL, dptr, "setmsk inv\n");
+@@ -1667,6 +1734,7 @@
+              }
+              *da = ch;
+              uptr->CMD |= DK_CYL_DIRTY;
++             data->dirty[data->tstart / data->tsize] = 1;
+              if (count == 4) {
+                   uint8 *dax = &data->cbuf[data->tstart];
+                   ch = 0;
+@@ -1884,6 +1952,7 @@
+                    ch |= 0x80; /* Set overflow flag */
+              *da = ch;
+              uptr->CMD |= DK_CYL_DIRTY;
++             data->dirty[data->tstart / data->tsize] = 1;
+              if (state == DK_POS_CNT && count == 7) {
+                  if (cmd == DK_WR_SCKD)
+                      rec[0] |= 0x80; /* Set overflow flag */
+@@ -1930,6 +1999,7 @@
+                  uptr->LCMD = cmd;
+                  uptr->CMD &= ~(0xff|DK_PARAM|DK_INDEX|DK_INDEX2);
+                  uptr->CMD |= DK_CYL_DIRTY;
++                 data->dirty[data->tstart / data->tsize] = 1;
+                  chan_end(addr, SNS_CHNEND|SNS_DEVEND);
+              } else {
+                  uptr->SNS |= SNS_CMDREJ | (SNS_INVSEQ << 8) | (0 << 28) | (2 << 24);
+@@ -2040,6 +2110,7 @@
+         uptr->up7 = (void *)data;
+         tsize = hdr.tracksize * hdr.heads;
+         data->tsize = hdr.tracksize;
++        data->cyls = disk_type[type].cyl + 1;
+         if ((data->cbuf = (uint8 *)calloc(tsize, sizeof(uint8))) == 0)
+             return 1;
+         for (cyl = 0; cyl <= disk_type[type].cyl; cyl++) {
+@@ -2123,6 +2194,43 @@
+         return 0;
+     } else
+         return 1;
++}
++
++/*
++ * Write the changed tracks of the cylinder in memory to the file. Returns
++ * the number of tracks written, or -1 if they could not all be.
++ */
++int
++dasd_save(UNIT *uptr)
++{
++    struct dasd_t      *data = (struct dasd_t *)(uptr->up7);
++    uint32              heads = disk_type[GET_TYPE(uptr->flags)].heads;
++    uint32              hd, n;
++    int                 done = 0;
++    int                 bad = 0;
++
++    if (data == NULL || (uptr->CMD & DK_CYL_DIRTY) == 0)
++        return 0;
++    for (hd = 0; hd < heads; hd += n) {
++        /* Tracks next to each other are written together */
++        for (n = 0; hd + n < heads && data->dirty[hd + n]; n++);
++        if (n == 0) {
++            n = 1;
++            continue;
++        }
++        if (sim_fseek(uptr->fileref, data->cpos + hd * data->tsize, SEEK_SET) != 0 ||
++            sim_fwrite(&data->cbuf[hd * data->tsize], 1, n * data->tsize,
++                       uptr->fileref) != n * data->tsize) {
++            bad = 1;
++            continue;
++        }
++        memset(&data->dirty[hd], 0, n);
++        done += n;
++    }
++    if (bad)
++        return -1;
++    uptr->CMD &= ~DK_CYL_DIRTY;
++    return done;
+ }
+ 
+ t_stat
+@@ -2137,6 +2245,7 @@
+     uint32              tsize;
+     size_t              isize;
+     size_t              dsize;
++    size_t              cyls = 0;
+ 
+     if ((r = attach_unit(uptr, file)) != SCPE_OK)
+        return r;
+@@ -2156,9 +2265,12 @@
+              hdr.heads, hdr.tracksize, hdr.devtype, hdr.fileseq, hdr.highcyl);
+     for (i = 0; disk_type[i].name != 0; i++) {
+          tsize = (disk_type[i].bpt | 0x1ff) + 1;
+-         dsize = 512 + (tsize * disk_type[i].heads * (disk_type[i].cyl + 1));
++         dsize = (size_t)tsize * disk_type[i].heads;
++         cyls = (isize - 512) / dsize;
++         /* The smallest it fits, with or without all alternate cylinders */
+          if (hdr.devtype == disk_type[i].dev_type && hdr.tracksize == tsize &&
+-             hdr.heads == disk_type[i].heads && dsize == isize) {
++             hdr.heads == disk_type[i].heads && (isize - 512) % dsize == 0 &&
++             cyls > 0 && cyls <= (size_t)disk_type[i].cyl + 1) {
+              if (GET_TYPE(uptr->flags) != i) {
+                   /* Ask if we should change */
+                   fprintf(stderr, "Wrong type %s\r\n", disk_type[i].name);
+@@ -2182,12 +2294,13 @@
+     uptr->up7 = (void *)data;
+     tsize = hdr.tracksize * hdr.heads;
+     data->tsize = hdr.tracksize;
+-    if ((data->cbuf = (uint8 *)calloc(tsize, sizeof(uint8))) == 0) {
++    data->cyls = (int)cyls;
++    /* An empty track more: the head can be moved past the last one */
++    if ((data->cbuf = (uint8 *)calloc(tsize + hdr.tracksize, sizeof(uint8))) == 0) {
+         detach_unit(uptr);
+         return SCPE_ARG;
+     }
+-    (void)sim_fseek(uptr->fileref, sizeof(struct dasd_header), SEEK_SET);
+-    (void)sim_fread(data->cbuf, 1, tsize, uptr->fileref);
++    memset(&data->cbuf[tsize], 0xff, hdr.tracksize);
+     data->cpos = sizeof(struct dasd_header);
+     data->ccyl = 0;
+     set_devattn(addr, SNS_DEVEND);
+@@ -2204,10 +2317,7 @@
+     int                 cmd = uptr->CMD & 0x7f;
+ 
+     if (uptr->CMD & DK_CYL_DIRTY) {
+-        (void)sim_fseek(uptr->fileref, data->cpos, SEEK_SET);
+-        (void)sim_fwrite(data->cbuf, 1,
+-               data->tsize * disk_type[type].heads, uptr->fileref);
+-        uptr->CMD &= ~DK_CYL_DIRTY;
++        (void)dasd_save(uptr);
+     }
+     if (cmd != 0)
+          chan_end(addr, SNS_CHNEND|SNS_DEVEND);
+--- a/IBM360/ibm360_sys.c
++++ b/IBM360/ibm360_sys.c
+@@ -81,6 +81,18 @@
+        &dde_dev,
+ #if NUM_DEVS_DASD > 5
+        &ddf_dev,
++#if NUM_DEVS_DASD > 6
++       &ddg_dev,
++       &ddh_dev,
++       &ddi_dev,
++       &ddj_dev,
++       &ddk_dev,
++       &ddl_dev,
++       &ddm_dev,
++       &ddn_dev,
++       &ddo_dev,
++       &ddp_dev,
++#endif
+ #endif
+ #endif
+ #endif

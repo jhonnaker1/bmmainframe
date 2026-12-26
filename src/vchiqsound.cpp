@@ -18,7 +18,7 @@
 // takes the sample rate and buffer size from the emulator and is given
 // whole frames of sound rather than fragments from VICE.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 
 #include "vchiqsound.h"

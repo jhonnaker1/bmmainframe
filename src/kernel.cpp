@@ -17,7 +17,7 @@
 // Modified for BMA800XL from BMC64's src/kernel.cpp: parts of the USB,
 // frame buffer and sound handling come from it; the rest is BMA800XL's.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam. The USB sticks follow Circle's
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe. The USB sticks follow Circle's
 // doc/usb-plug-and-play.txt and addon/fatfs/diskio.cpp.
 //
 
@@ -43,11 +43,11 @@
 extern "C" {
 // From src/port/platform.c: the emulator's entry point, which runs on core
 // 1, and its Reboot / Shut Down request.
-void bmadam_main(void);
-void bmadam_request_power(int power_off);
+void bmmainframe_main(void);
+void bmmainframe_request_power(int power_off);
 }
 
-static const char FromKernel[] = "bmadam";
+static const char FromKernel[] = "bmmainframe";
 
 // FatFs volumes of the USB sticks umsd1..umsd3 (Circle's
 // addon/fatfs/ffconf.h FF_VOLUME_STRS and diskio.cpp).
@@ -100,7 +100,7 @@ void CEmulatorCore::Run(unsigned nCore) {
     while (!m_bLaunch) {
       DataMemBarrier();
     }
-    bmadam_main();
+    bmmainframe_main();
   }
 #if RASPPI >= 4
   // Cores 2 and 3 help draw smoothed and CRT frames (src/av/video.h).
@@ -202,8 +202,8 @@ bool CKernel::Initialize(void) {
     return false;
   }
   mLogger.RegisterPanicHandler(PanicHandler);
-  mLogger.Write(FromKernel, LogNotice, "BMAdam " BMADAM_VERSION " (" BMADAM_GIT
-                ", adamcore " ADAMCORE_GIT ")");
+  mLogger.Write(FromKernel, LogNotice, "BMMainframe " BMMAINFRAME_VERSION " (" BMMAINFRAME_GIT
+                ", sims " SIMS_GIT ")");
 
   if (!mTimer.Initialize()) {
     return false;
@@ -227,8 +227,8 @@ bool CKernel::Initialize(void) {
     mLogger.Write(FromKernel, LogError, "Cannot mount the SD card");
     return false;
   }
-  // Settings saved by the BMAdam menu win over cmdline.txt.
-  mOptions.LoadSettings("SD:/bmadam.cfg");
+  // Settings saved by the BMMainframe menu win over cmdline.txt.
+  mOptions.LoadSettings("SD:/bmmainframe.cfg");
 
   // Until here the log went to the serial port. No setting means no log.
   const char *logging = mOptions.Get("enable_logging", "off");
@@ -244,7 +244,7 @@ bool CKernel::Initialize(void) {
   mLog.Flush();
 
   // Finish an update that was interrupted (and reboot into it), and note
-  // whether /bmadam-update.zip is waiting (src/update/).
+  // whether /bmmainframe-update.zip is waiting (src/update/).
   update_boot_check();
 
   // Before USB, as BMC64 does: the Pi 3's Ethernet is a USB device and
@@ -264,7 +264,7 @@ bool CKernel::Initialize(void) {
 
   const char *audio_out = mOptions.Get("audio_out", "auto");
 
-  // Full scale: BMAdam's volume (the menu, volume=) is applied as the
+  // Full scale: BMMainframe's volume (the menu, volume=) is applied as the
   // samples are written.
   const int volume = 100;
 
@@ -286,7 +286,7 @@ bool CKernel::Initialize(void) {
     driver = Pi4Video::Driver::Firmware;
   }
   if (!mVideo.Initialize(mOptions.GetBool("crt_shader", false),
-                         mOptions.GetBool("smooth", false),
+                         mOptions.GetBool("smooth", true),
                          mOptions.GetBool("crt_curvature", false), driver)) {
     return false;
   }
@@ -342,7 +342,7 @@ TShutdownMode CKernel::Run(void) {
   // One core (the Pi Zero): the emulator runs here and yields once a frame,
   // which lets the USB task and Circle's other tasks run.
   new CUSBPlugAndPlayTask;
-  bmadam_main();
+  bmmainframe_main();
   return ShutdownHalt;
 #else
   mEmulatorCore.Launch();
@@ -693,8 +693,7 @@ void CKernel::GamePadStatusHandler(unsigned nDeviceIndex,
   if (y < 0) state |= HOST_PAD_UP;
   if (y > 0) state |= HOST_PAD_DOWN;
 
-  // The same stick as a position, for an analog stick as the
-  // ADAM's hand controller (src/port/input.c). Pads
+  // The same stick as a position, for an analog stick. Pads
   // whose D-pad is reported as axes (kPadProfiles) have no stick.
   int ax = -1;
   int ay = -1;
@@ -938,7 +937,7 @@ int CKernel::VideoInit(int width, int height, uint16_t **pixels, int *pitch) {
   }
   // The firmware's own scaling kernel is soft, so sharp pixels need the
   // nearest neighbour kernel set explicitly (as BMC64 does).
-  FrameBufferLayer::SetInterpolation(mOptions.GetBool("smooth", false) ? 1 : 0);
+  FrameBufferLayer::SetInterpolation(mOptions.GetBool("smooth", true) ? 1 : 0);
   int ret = mFrameBuffer.Allocate(1 /* RGB565 */, (uint8_t **)pixels, width,
                                   height, pitch);
   if (ret != 0) {
@@ -951,7 +950,7 @@ int CKernel::VideoInit(int width, int height, uint16_t **pixels, int *pitch) {
         mOptions.GetBool("crt_curvature", false), 0.10f, 0.15f, 0 /* mask */,
         0.70f, true /* gamma */, true /* fake gamma */, true /* scanlines */,
         true /* multisample */, 6.0f, 0.12f, 1.5f, 2.4f, 2.2f,
-        false /* sharper */, mOptions.GetBool("smooth", false));
+        false /* sharper */, mOptions.GetBool("smooth", true));
   }
   return 0;
 }
@@ -1202,6 +1201,21 @@ void host_network_status(char *text, unsigned size) {
 }
 
 double host_time(void) { return CKernel::Get()->Time(); }
+
+// Half of what is free above 1 GB, up to 1 GB, or without any (a 1 GB Pi) a
+// quarter of what is free below. Only the CPU uses it, so it can be anywhere.
+void *host_cache_memory(size_t *size) {
+  CMemorySystem *memory = CMemorySystem::Get();
+  size_t want = memory->GetHeapFreeSpace(HEAP_HIGH) / 2;
+  int heap = HEAP_HIGH;
+  if (want < 64 * MEGABYTE) {
+    want = memory->GetHeapFreeSpace(HEAP_LOW) / 4;
+    heap = HEAP_LOW;
+  }
+  if (want > 1024UL * MEGABYTE) want = 1024UL * MEGABYTE;
+  *size = want;
+  return CMemorySystem::HeapAllocate(want, heap);
+}
 
 void host_sleep_us(unsigned us) {
   // Sleep in small steps so Circle's tasks keep running.

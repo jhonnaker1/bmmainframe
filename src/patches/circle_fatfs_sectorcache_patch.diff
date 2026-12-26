@@ -14,8 +14,8 @@
  static u8 *s_pBuffer = 0;
  static unsigned s_nBufferSize = 0;
 +
-+/* BMAdam (from BMAmiga): a cache of single sectors, which is how FatFs reads directories
-+   and the FAT (its one sector window). The file browser of BMAdam's menu
++/* BMMainframe (from BMAmiga): a cache of single sectors, which is how FatFs reads directories
++   and the FAT (its one sector window). The file browser of BMMainframe's menu
 +   looks up every name in a folder, and
 +   each lookup read the same directory's sectors from the card again.
 +   Reads of up to CACHE_READ sectors are kept and answered too,
@@ -31,7 +31,7 @@
 +static TCacheLine *s_pCacheLine = 0;
 +static u8 *s_pCacheData = 0;
 +static CSpinLock s_CacheLock;
-+/* For BMAdam's log, see fatfs_disk_stats(). */
++/* For BMMainframe's log, see fatfs_disk_stats(). */
 +static u64 s_nReads = 0, s_nHits = 0, s_nReadSectors = 0, s_nReadMicros = 0;
 +static u64 s_nWrites = 0, s_nSingleWrites = 0, s_nWriteSectors = 0, s_nWriteMicros = 0;
 +static u64 s_nSlowestWrite = 0;
@@ -115,7 +115,7 @@
 +	s_CacheLock.Release ();
 +}
  
-+/* For BMAdam's log, since the start: reads, those the cache answered, the
++/* For BMMainframe's log, since the start: reads, those the cache answered, the
 +   sectors read from the card and the time that took (us); writes, those of
 +   a single sector, the sectors written and the time; and the slowest write
 +   since the last call. */

@@ -1,292 +1,236 @@
-# BMAdam User Guide
+# BMMainframe User Guide
 
-BMAdam turns a Raspberry Pi into a Coleco ADAM, or a ColecoVision. It
-runs the adamcore emulator on the bare hardware, so it starts in a couple
-of seconds and can be switched off at any time.
+BMMainframe turns a Raspberry Pi into an IBM System/370 mainframe with its 3270
+terminals. It runs on the bare hardware, so the mainframe is there a few seconds
+after power on; its operating system takes a few minutes to come up, as it always
+did.
 
 ## The SD card
 
 | File or folder   | What it is                                                  |
 |------------------|-------------------------------------------------------------|
-| `kernel8-rpi4.img`, `kernel_2712.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMAdam for the Pi 4 and Pi 400, the Pi 5, 500 and 500+, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
-| `bootcode.bin`, `start.elf`, `fixup.dat`, `start4.elf`, `fixup4.dat`, `armstub8-rpi4.bin`, `*.dtb`, `overlays/` | Raspberry Pi firmware |
+| `kernel_2712.img`, `kernel8-rpi4.img` | BMMainframe for the Pi 5, 500 and 500+, and for the Pi 4 and 400 |
+| `bootcode.bin`, `start4.elf`, `*.dtb`, `overlays/` and others | Raspberry Pi firmware |
 | `config.txt`     | Raspberry Pi firmware settings: the display mode            |
-| `cmdline.txt`    | BMAdam's options (see Options)                              |
-| `bmadam.cfg`     | Settings changed in BMAdam's menu, and the media in the drives (written by BMAdam) |
-| `roms/`          | The ADAM's ROMs: yours (see The ROMs)                       |
-| `disks/`         | Disk images (`.dsk`)                                        |
-| `datapacks/`     | Data packs (`.ddp`)                                         |
-| `cartridges/`    | ColecoVision cartridges (`.col`, `.rom`, `.bin`)            |
+| `cmdline.txt`    | BMMainframe's options (see Options)                         |
+| `bmmainframe.cfg` | Settings changed in BMMainframe's menu (written by BMMainframe) |
+| `mainframe/`     | The operating systems, a folder for each (see Systems)      |
+| `jobs/`          | Jobs: JCL files (`.jcl`, `.job`)                            |
 | `screencaptures/` | Screen captures (made with the first one)                  |
 | `profiles/`      | Profiles (made with the first one)                          |
-| `bmadam-manifest.txt` | What each release's files are, for the updater (see [UPDATER.md](UPDATER.md)) |
+| `bmmainframe-manifest.txt` | What each release's files are, for the updater (see [UPDATER.md](UPDATER.md)) |
 | `backup/`        | What the updater replaced                                   |
 | `firmware/`      | Wi-Fi firmware                                              |
-| `licenses/`      | The licences of the software in BMAdam                      |
+| `licenses/`      | The licences of the software in BMMainframe                 |
 
-What the ADAM writes to a disk or data pack goes straight to its file,
-and BMAdam pushes everything out to the card every second, so the Pi can
-be switched off at any time (give it a few seconds after saving).
+## Systems
 
-## The ROMs
+A system is a folder in the card's `mainframe` folder: a Hercules configuration
+file (`.cnf`), in it or in a `conf` folder in it, and its disks. See
+[MAINFRAMES.txt](MAINFRAMES.txt) for what to get, what works and how to make the
+disk images uncompressed, which they have to be.
 
-Coleco's ROMs are copyrighted, so they aren't on the card. Copy yours to
-the `roms` folder; [ROMS.txt](ROMS.txt) (also `roms/README.txt` on the
-card) says which files: the ColecoVision's BIOS (`OS7.ROM`), the ADAM's EOS
-(`EOS.ROM`) and SmartWriter (`WRITER.ROM`), or MAME's `adam` set
-unzipped. A ColecoVision needs only the BIOS.
+In `cmdline.txt`, `system=` with the folder's name does it too. If there are
+several `.cnf` files, the one with `MAINSIZE` in it is the system's.
 
-Without them BMAdam says which are missing; the menu (F12) and the web UI
-still work, to copy them to the card.
+The first system on the card is used, until *Mainframe*, *System* in the menu
+chooses another. Of the configuration BMMainframe uses `MAINSIZE` (up to 16 MB),
+`CPUSERIAL` and the devices, with their files, `INCLUDE` and variables
+(`${NAME:=value}`); the rest is for Hercules.
+*Mainframe*, *Devices* lists the devices and says why one is off.
 
-## ADAM or ColecoVision
+## IPL
 
-*Machine* in the menu chooses:
+An IPL (initial program load) starts the operating system from a disk. It
+happens by itself at power on. In the menu under *Mainframe*:
 
-- **Coleco ADAM**: the computer. At power on, and at its **computer
-  reset**, it starts from the first drive with something to start in it
-  (disk drives 1 to 4, then the data drive), or SmartWriter, its
-  electronic typewriter, if none has. Its **game reset** starts the
-  cartridge, as a ColecoVision would. Super Games on data packs and disks,
-  SmartBASIC and CP/M run on it.
-- **ColecoVision**: the game console (the ADAM's ColecoVision side on its
-  own, with no drives or keyboard). The cartridge starts at power on.
+- **IPL** does it again, and **IPL from** chooses the disk: normally the first
+  one of the configuration
+- **IPL at Power On** can be switched off
+- **Date without a Network**: the mainframe takes the date and time at IPL. With
+  a network BMMainframe waits up to half a minute for it. Without one, set it
+  here. The time is local time by *Network*, *Time Zone*. A system can add a
+  time zone of its own: TK5 is an hour ahead, so choose one an hour behind
+  yours for it
+- **Interrupt Key** and **Switch Off and On** are the ones on the panel
 
-*Super Game Module* (on by default) adds the Opcode Super Game Module,
-which many homebrew games need: on a ColecoVision its memory and sound
-chip, on an ADAM its sound chip (the ADAM has the memory already).
+The first terminal is then the operator's console. What MVS asks depends on the
+system; common ones:
 
-The computer reset and the game reset are in the main menu too.
+| MVS says                               | Answer                          |
+|----------------------------------------|---------------------------------|
+| `IEA101A SPECIFY SYSTEM PARAMETERS`    | Enter                           |
+| `$HASP426 SPECIFY OPTIONS`             | `r 0,noreq` (the number it gave) |
+| `$HASP099 ALL AVAILABLE FUNCTIONS COMPLETE` | It is up. `s net` starts the terminals (VTAM), if it doesn't by itself |
 
-## Disks and data packs
+### Shutting down
 
-*Disks and Data Pack* in the menu has the five drives:
+**Shut the operating system down before switching the Pi off.** Log all users off,
+then choose *Shut Down* in the menu, and *Shut MVS Down, then Power Off*. Or
+*Mainframe*, *Shut Down the System (MVS)*, to only stop MVS.
 
-- **Disk drives 1 to 4**: disk images (`.dsk`), 160K for the ADAM's own
-  drive, bigger for the later ones. Their sectors are 5:1 interleaved, as
-  ADAM emulators and FujiNet keep them.
-- **The data drive**: data packs (`.ddp`), the ADAM's digital tapes: 256K,
-  read and written a block (1K) at a time, as fast as the ADAM asks
-  (there is no tape to wind).
+BMMainframe types the commands on the operator's console, each when the one before
+is done, and says when the system is down. It takes about a minute, or a few on a
+Pi. If something still runs, it says so and stops: end that, and choose it again.
+Choosing it while it works stops the typing. It knows MVS 3.8j with JES2, TSO and
+VTAM, and TK4-'s and TK5's own way.
 
-*Insert* puts one in; *Insert and Start the ADAM from It* also does the
-computer reset, so the ADAM starts from it. What is in the drives is kept
-in `bmadam.cfg` and in again at the next start.
+By hand: stop what runs (`p tso`, `z net,quick`), then `$p jes2`, and when that has
+ended, `z eod` and `quiesce`. *Shut Down*, *Power Off Now* then makes the Pi safe to
+switch off. If the power goes without it, what the mainframe wrote is on the card up
+to the last second, but the system will find things half done.
 
-Loose files (SmartBASIC programs, CP/M programs) must be on a disk image
-to be used: copy them to one with an ADAM tool on a PC.
+A disk of the configuration whose file isn't there can be made: *Mainframe*,
+*Devices*, and Enter on it. It asks for the volume serial. It is a blank disk, which
+the operating system has to initialize; see
+[INSTALLING_MVS.md](INSTALLING_MVS.md) for building MVS from its tapes.
 
-## Cartridges
+The disks' tracks that were used are kept in the Pi's memory, up to 1 GB, so what was
+read once isn't read from the card again. What is written always goes to the card.
 
-*Cartridge* in the menu puts a ColecoVision cartridge in the slot and
-starts it (on an ADAM, with the game reset): ROM files (`.col`, `.rom`,
-`.bin`), of up to 32K, or up to 1 MB with MegaCart bank switching, as the
-big homebrew games are. *Take the Cartridge Out* empties the slot and
-switches the machine off and on.
+When the operating system stops the processor, the status line shows the *wait
+state code*, which its manuals explain.
+
+## The terminals
+
+Four 3270 terminals are on the screen, one at a time; **Ctrl+F1** to **Ctrl+F4**
+switch between them (and further to the typewriters, if there are any). They are the configuration's first four 3270s: the first is
+usually the operator's console, the others are for TSO. The rest, up to eight in
+all, are for the network (see [Terminals over the
+network](#terminals-over-the-network)).
+
+The line at the bottom is the terminal's status line: whether the mainframe is
+busy with what you sent (the clock) or the cursor is where you can't type,
+insert mode, which terminal it is, and a light while a disk is used. If the
+keyboard is locked, **Esc** resets it.
+
+*Terminal and Keys*, *Colours*: a 3278's green, a 3279's colours, amber or white.
+
+### The typewriter
+
+A system's 1052 or 3215, the operator's typewriter, is a terminal after the 3270s: with
+four of them it is **Ctrl+F5**. In a system without a 3270, as when MVS is installed, it
+is the first one and the console. Its last 22 lines are shown, and what is typed goes in
+the two lines at the bottom. **Enter** sends it, also when nothing was asked, and with
+nothing typed it is the Request key. **Clear** cancels an answer.
+
+### Keys
+
+The keyboard is an American one's, with these:
+
+| PC key                    | 3270                                          |
+|---------------------------|-----------------------------------------------|
+| Enter                     | Enter                                         |
+| Shift+Enter               | New line                                      |
+| F1 to F12                 | PF1 to PF12                                   |
+| Shift+F1 to F12           | PF13 to PF24                                  |
+| Alt+1, Alt+2, Alt+3       | PA1, PA2, PA3                                 |
+| Page Up, Page Down        | PA1, PA2                                      |
+| Alt+C, Scroll Lock        | Clear                                         |
+| Esc                       | Reset                                         |
+| End                       | Erase to the end of the field                 |
+| Shift+End, Ctrl+End       | Erase input                                   |
+| Tab, Shift+Tab, Home      | Next field, field before, first field         |
+| Insert, Delete, Backspace | Insert mode, delete, back and delete          |
+| Shift+6                   | The not sign, ¬                               |
+| Alt+4                     | The cent sign, ¢                              |
+| Ctrl+F1 to Ctrl+F6        | Terminal 1 to 4, then the typewriters         |
+| Pause, Ctrl+F12           | BMMainframe's menu                            |
+| Print Screen, Ctrl+Shift+F12 | Save a screen capture                      |
+
+You can go on typing while the mainframe is busy: it is kept and typed when the
+keyboard is free.
+
+A screen capture is a PNG of the terminal in the card's `screencaptures` folder.
+The files are numbered, have the system's name, and are never overwritten.
+
+## Jobs and printing
+
+*Put a Job in the Card Reader* in the menu takes a text file from the card's
+`jobs` folder, or a USB stick, and puts it in the first card reader; the system
+reads it at once. The web UI's Files page does the same, and can edit jobs too.
+Several wait for each other. Lines longer than 80 characters are cut off. A reader
+whose file is in the configuration has those cards in it at power on.
+
+What the mainframe prints or punches is added to the files the configuration
+names, in the system's folder: plain text, to download with the web UI.
 
 ## USB sticks
 
-Disks, data packs and cartridges can also be on USB sticks (exFAT, FAT32
-or FAT16, up to three; the SD card itself has to be FAT32). While one is plugged in, the card's top folder in the
-menu's file browser has a folder for it: **USB:** for the first stick
-plugged in, then **USB2:** and **USB3:**. Go into it to choose a file on
-the stick; **..** at its top goes back to the card. A stick plugged in
-while the browser shows the card's top folder appears once the folder is
-opened again.
+Up to three USB sticks (exFAT, FAT32 or FAT16) can be plugged in. While one is,
+the card's top folder in the menu's file browser has a folder for it: **USB:**,
+**USB2:** and **USB3:**. Use them for jobs; a system belongs on the card, as a
+stick can be pulled out while the mainframe is using its disks.
 
-A cartridge is read into memory when it goes in, so it stays in the slot
-when the stick is pulled out. Pulling a stick out takes the disks and data
-packs on it out of their drives.
+## Tapes
+
+Tapes are Hercules's `.het` and `.aws` files, in the card's `tapes` folder or on a
+USB stick. *Tape Drives* in the menu has the drives of the system's configuration:
+
+- **Mount a Tape**: when MVS asks for one (`IEF233A M 480,PTFS20`: the drive and the
+  tape), or before the job
+- **Make a New Tape**: an empty one, with the volume serial you give it (up to 6
+  letters and digits)
+- **Write Ring**: tapes can only be written on with it, as real ones, and it is off
+  until you put it on. It counts from the next tape mounted. MVS asks for it with
+  `IEC509A F`
+- **Unmount**: MVS takes a tape off itself when it is done with it
+
+In the web UI's Files page, clicking a tape mounts it on an empty drive, without a
+write ring. A system whose installation starts from a tape can be IPLed from it:
+*Mainframe*, *IPL from*. An IPL doesn't rewind the tape; mounting it again does.
+[MAINFRAMES.txt](MAINFRAMES.txt) has the configuration
+file's lines for drives.
 
 ## Profiles
 
-A profile is a machine of its own: ADAM or ColecoVision, the Super Game
-Module, the cartridge, the disks and data pack, the hand controllers and
-the colours. One can be an ADAM with your SmartBASIC disks and another a
-ColecoVision with a game in it. Video, sound, network (and FujiNet) and the
-rest are the same in all.
+A profile has a system, the disk it is IPLed from, whether it is at power on, the
+date and the terminal's colours. The rest of the settings are the same in all.
 
-Without any there is just Main, the machine the settings in `bmadam.cfg`
-are for. *Profiles* in the menu has:
+Without any there is just Main, the settings in `bmmainframe.cfg`. *Profiles* in the
+menu has:
 
-- **Switch to**: the machine starts again as another profile, and is that
-  one at the next power-on too. The Pi doesn't reboot. What is in the
-  machine's memory is lost; what it wrote to its disks is kept
-- **New from the Settings Now**: a new profile with the settings, cartridge
-  and media as they are, which the machine goes on running as. What you
-  change from then on is the new profile's
+- **Switch to**: the mainframe is switched off and starts as the other profile,
+  and does at the next power on too. Shut the running system down first
+- **New from the Settings Now**: a new profile with the settings as they are,
+  which it goes on running as
 - **Rename This Profile** and **Delete a Profile**: Main and the running one
-  can't be deleted. Cartridges, disk images and data packs are never copied
-  or deleted: a profile only knows where they are
+  can't be deleted. A profile only knows where a system is: its files are kept
 
-The web UI's Profiles page does the same, and shows each one's machine,
-cartridge and media. On the card a profile is a folder in `profiles`, with
-its settings in a `bmadam.cfg` of its own, and `profiles/active.txt` says
-which one starts. If that one can't be read, Main starts and says so.
+The web UI's Profiles page does the same. On the card a profile is a folder in
+`profiles`, with its settings in a `bmmainframe.cfg` of its own, and
+`profiles/active.txt` says which one starts. If that one can't be read, Main starts
+and says so.
 
 ## The menu
 
-**F12** (or a gamepad's Home, or Select and Start together) opens the menu,
-and the machine stops while it's open. The arrow keys (or the D-pad) move,
-**Enter** (or A) chooses, **Esc** (or B) goes back, and F12 again closes it.
+**Pause** (or Ctrl+F12, or a gamepad's Home) opens the menu; the mainframe goes on
+running behind it. The arrow keys move, **Enter** chooses, **Esc** goes back.
 
 | Item          | What it has |
 |---------------|-------------|
-| Cartridge     | Insert a cartridge (it starts), take it out |
-| Disks and Data Pack | Disk drives 1 to 4 and the data drive: insert, eject, start the ADAM from one |
-| Computer Reset | The ADAM starts from its drives, or SmartWriter (a ColecoVision: Reset, switching it off and on) |
-| Game Reset    | The cartridge starts |
-| Machine       | The reset switches, switching off and on, ADAM or ColecoVision, the Super Game Module, the keyboard as hand controller 1 |
-| Profiles      | More than one machine on the card: switch, make, rename and delete (see [Profiles](#profiles)) |
-| Hand Controllers | What hand controllers 1 and 2 are |
-| Video         | Screen size, CRT effect, smooth scaling, the disk light, the colours |
-| Sound         | Volume, HDMI or the headphone jack |
-| Network       | Ethernet or Wi-Fi, the web UI, the clock, FujiNet |
-| About         | Versions, the machine, the display, how fast the emulation runs |
+| Put a Job in the Card Reader | Choose a JCL file |
+| Tape Drives   | Mount a tape, make a new one, the write ring |
+| Mainframe     | IPL, shutting MVS down, the system, the date, the devices and blank disks, switching off and on |
+| Terminal and Keys | Which terminal is shown, colours, Clear, PA1 and PA2, the keys |
+| Profiles      | More than one mainframe on the card |
+| Video         | Screen size, resolution, CRT effect, smooth scaling, the disk light |
+| Sound         | Volume (the terminal's alarm), HDMI or the headphone jack |
+| Network       | Ethernet or Wi-Fi, the web UI, the clock, 3270 terminals |
+| About         | Versions, the display |
 
-The menu's last line shows how fast the emulation runs, as a percentage of
-the real machine's speed. Under 100% the Pi can't keep up.
-
-BMAdam's settings are kept in `bmadam.cfg`.
-
-## Keyboard
-
-The PC's keyboard is the ADAM's: letters, digits and symbols as on an
-American keyboard, and the ADAM's own keys on these (from the keyboard
-table in Coleco's ADAM Technical Reference Manual):
-
-| PC key               | ADAM key                                 |
-|----------------------|------------------------------------------|
-| F1 to F6             | The Smart Keys I to VI                   |
-| F7                   | WILD CARD                                |
-| F8                   | UNDO                                     |
-| F9                   | MOVE/COPY                                |
-| F10                  | STORE/GET                                |
-| Home                 | HOME                                     |
-| Insert               | INSERT                                   |
-| Delete               | DELETE                                   |
-| End                  | CLEAR                                    |
-| Page Down            | PRINT                                    |
-| Esc                  | ESCAPE/WP                                |
-| Caps Lock            | LOCK (capitals)                          |
-| The arrow keys       | The arrows (two at once go diagonally; with Ctrl or Home as on the ADAM) |
-| Shift                | SHIFT (with the keys above too)          |
-| Ctrl                 | CONTROL                                  |
-| F11                  | Not the ADAM's: switches the keyboard to hand controller 1 and back |
-| F12                  | BMAdam's menu                            |
-
-Keys repeat while held, the ones the ADAM's do.
-
-**Shift+F12** saves a screen capture: the ADAM's picture with its border, as
-a PNG in the card's `screencaptures` folder, without the display's scaling
-and filters. The files are numbered and have the name of the cartridge
-running, or else of the disk in drive 1 or the data pack, as in
-`000001-buck-rogers.png` (`adam` or `colecovision` without any), and are
-never overwritten. A message shows the file's name. The web UI can take them
-too, and shows them (see Networking and the web UI).
-
-## Hand controllers
-
-The ADAM and the ColecoVision have two hand controllers, each a joystick
-with two buttons and a keypad of 0 to 9, * and #. *Hand Controllers* in
-the menu sets what each one is:
-
-- **USB Gamepad 1** or **2**: the left stick or D-pad moves; the buttons
-  are below.
-- **GPIO Joystick 1** or **2**: a joystick wired to the GPIO header (below);
-  its fire button is the left button.
-
-| Gamepad button     | Hand controller                     |
-|--------------------|-------------------------------------|
-| A                  | The left button                     |
-| B                  | The right button                    |
-| X, Start           | 1 on the keypad                     |
-| Y                  | 2 on the keypad                     |
-| L                  | * on the keypad                     |
-| R                  | # on the keypad                     |
-| Home, Select+Start | BMAdam's menu                       |
-
-The PC's **numeric keypad** is always hand controller 1's keypad (* and
-- are *, / and + are #): games ask for a number on it to start.
-
-The PC's keyboard is **hand controller 1** on a ColecoVision, which has
-no keyboard, and on an ADAM running a cartridge (after its game reset);
-otherwise **F11** switches it (or *Machine*, *Keyboard Is Hand Controller
-1*). Then the arrow keys move it, **Space** or **Left Ctrl** is the left
-button, **Left Alt** or **Left Shift** the right one, the digits are the
-keypad, **-** its * and **=** its #.
-
-As the ADAM's keyboard, the digits, **-** and **=** still press hand
-controller 1's keypad keys as well, so games loaded from a disk or data
-pack that ask for a number on the keypad get it from the keyboard.
-
-**Joysticks on the GPIO header**: set `gpio_joysticks=1` in `cmdline.txt`,
-then reboot. The wiring is BMC64's "GPIO Config 1". The pins are active low
-(each switch connects the pin to ground) and BMAdam turns on the Pi's
-pull-ups:
-
-| Signal | Joystick 1 (GPIO) | Joystick 2 (GPIO) |
-|--------|-------------------|-------------------|
-| Up     | 17                | 5                 |
-| Down   | 18                | 6                 |
-| Left   | 27                | 12                |
-| Right  | 22                | 13                |
-| Fire   | 23                | 19                |
-
-In the menus either GPIO joystick moves the cursor and fire chooses, as a
-gamepad's D-pad and A do. Ground is on pins 6, 9, 14, 20, 25, 30, 34 or 39
-of the header. These are digital (switch) joysticks, like an Atari-style
-stick.
+The last line shows how fast the mainframe runs, in millions of instructions a
+second, and how busy it is.
 
 ## Display
 
-The ADAM's picture is 256x192 pixels with a border, shown doubled and
-filling a 4:3 screen as on a TV. `config.txt` sets the display to 720p at
-60 Hz; on a Pi 4 or 5 BMAdam sets it to the ADAM's 59.92 Hz itself (see
-[PI4.md](PI4.md)), and each frame is shown on its own display refresh, so
-scrolling is smooth. Elsewhere a timer keeps the pace. On a display
-narrower than 4:3, such as a 5:4 monitor, the picture is as wide as the
-display, with bars above and below.
-
-*Video*, *Colours* chooses the TMS9928A's colours: as its data sheet has
-them, black and white, stronger ones, or a green monitor's. *Show Disk
-Activity* shows a light at the bottom left while a drive is used.
-
-## FujiNet
-
-[FujiNet](https://fujinet.online/) gives the ADAM disks, network
-services and more from a computer: **FujiNet-PC**, FujiNet's program for a
-PC, Mac or Linux machine, built for the ADAM, connects to BMAdam over the
-network as it does to other emulators ("Bus over IP"), and its devices
-join the ADAM's: its CONFIG program, its disks (from its SD folder or
-TNFS servers on the internet), its network devices and the rest.
-
-1. Turn networking on (*Network*, see below) and reboot.
-2. *Network*, *FujiNet (FujiNet-PC)*: on (it shows *waiting*, or
-   *connected*). The ADAM starts again. The screen shows the address and
-   port for FujiNet-PC (`FujiNet: 192.168.1.50:9997`): the port is
-   *FujiNet Port*, 9997 by default, FujiNet-PC's own default.
-3. In FujiNet-PC's `fnconfig.ini`, turn Bus over IP on with that address
-   and port:
-
-   ```
-   [BOIP]
-   enabled=1
-   host=192.168.1.50
-   port=9997
-   ```
-
-   and start FujiNet-PC. When it connects ("FujiNet connected"), the ADAM
-   starts again and boots FujiNet's CONFIG, where its hosts and disks are
-   chosen, and a disk mounted is started with *Quick Boot* (Smart Key VI).
-
-The drives BMAdam has a disk or data pack in stay BMAdam's; an empty one
-is left to FujiNet, for its disks there. On a ColecoVision there is no
-FujiNet (it has no AdamNet).
+A terminal has 24 lines of 80 characters, drawn at 720x480 and scaled to a 4:3
+picture. *Smooth Scaling* is on, as it reads better; *CRT Effect* adds scanlines. If
+your TV cuts off the edges, make *Screen Size* smaller.
 
 ## Networking and the web UI
 
-BMAdam can join your network over Ethernet or Wi-Fi and serve a web page
+BMMainframe can join your network over Ethernet or Wi-Fi and serve a web page
 for managing the SD card from any browser on the same network, so files can
 be copied to and from the Pi without taking the card out. It is the web UI
 from BMC64.
@@ -316,36 +260,33 @@ Open that address in a browser.
 The web UI has:
 
 - **Dashboard**: the Pi's model, address, uptime, temperature, power and
-  throttling warnings and free space on the card. Buttons to **Restart**
-  the machine (as switching it off and on), **Reboot** BMAdam, **Shut
+  throttling warnings and free space on the card. Buttons to **IPL**
+  the mainframe again, **Reboot** BMMainframe, **Shut
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
-  Web UI** until the next reboot. *Drives and Cartridge* shows what is in
-  the disk drives, the data drive and the cartridge slot, with a button to
-  eject each (ejecting the cartridge switches the machine off and on).
-- **Profiles**: switch the machine to another profile, make a new one,
+  Web UI** until the next reboot. *Devices* lists the
+  mainframe's devices and their files.
+- **Profiles**: switch to another profile, make a new one,
   rename and delete them (see [Profiles](#profiles)).
-- **Screen Captures**: the pictures Shift+F12 and the Dashboard's **Take
+- **Screen Captures**: the pictures Print Screen and the Dashboard's **Take
   Screen Capture** saved, as a list or a gallery: view, download or delete
   them.
-- **Update**: installs a BMAdam release zip that you downloaded (see
+- **Update**: installs a BMMainframe release zip that you downloaded (see
   [UPDATER.md](UPDATER.md)).
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete,
-  and create folders. Clicking a disk image or data pack **starts it**: it
-  goes in disk drive 1 (or the data drive) and the ADAM starts from it; a
-  cartridge goes in the slot and starts. **Insert in Drive 1** to **Drive
-  4** in a disk image's *Actions* menu, or **Insert in Data Drive** in a
-  data pack's, puts it in while the ADAM goes on running (a disk in another
-  drive is moved).
-  `cmdline.txt`, `config.txt`, `bmadam.cfg` and
-  `wpa_supplicant.conf` can be **edited** in the browser; changes take
+  and create folders. Clicking a job (`.jcl`) puts it
+  in the card reader; clicking a tape (`.het`, `.aws`) mounts it;
+  clicking a configuration (`.cnf`) runs that system. Don't
+  replace a disk image the mainframe is using.
+  Jobs, `.cnf` files, `cmdline.txt`, `config.txt`, `bmmainframe.cfg` and
+  `wpa_supplicant.conf` can be **edited** in the browser; changes of the last four take
   effect after a reboot, and the previous version is kept as `.bak`.
 
 Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
 (edit them instead), or anything in `firmware`. Everything else, including
-the kernels, can be replaced, so a new build of BMAdam can be uploaded and
+the kernels, can be replaced, so a new build of BMMainframe can be uploaded and
 started with **Reboot**. A mistake in `cmdline.txt` or `config.txt` can stop
 the Pi starting, and then needs the card in a computer (the `.bak` copy
 makes that easy).
@@ -354,48 +295,70 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 `webui_pin=1234` in `cmdline.txt`; the browser then asks for a user name
 (anything) and the PIN. To network without the web UI, set `webui=0`.
 
-The network also sets the Pi's clock, so files saved on the card get the
-right date and time. Set `timezone` to your offset from UTC in minutes, for
+The network also sets the Pi's clock, which the mainframe takes its time from at
+IPL. Set `timezone` to your offset from UTC in minutes, for
 example `timezone=600` for UTC+10. The menu's *Network* shows the time next
-to *Sync Time Now*, or *Not set* until the network has given it. BMAdam
+to *Sync Time Now*, or *Not set* until the network has given it. BMMainframe
 asks every 15 minutes, or 5 minutes after it got no answer; *Sync Time Now*
 asks at once.
+
+## Terminals over the network
+
+With networking on, TN3270 programs such as [x3270](https://x3270.bgp.nu), c3270 or
+wc3270 connect to the Pi's address at port 3270 and get the configuration's fifth
+to eighth 3270. *Network*, *3270 Terminals* switches this off, and *3270 Port* is the
+port. There is no encryption and no password but the operating system's: use it
+only on a network you trust.
+
+Start the system on the Pi's own console as usual; people can connect whenever it
+is up, and the terminals on the screen go on working beside them. The system has to
+know a terminal is there. On MVS, once VTAM has started, the operator types
+`v net,act,id=cuu403` to activate terminal 403, if that is its name there (many
+systems start only the first few), and the same for 404, 405 and 406. Once after each
+IPL is enough, whether anyone is connected yet or not.
+
+**Press Enter if there is no logon screen.** MVS doesn't notice by itself that
+someone has connected to a terminal it already knew.
+
+If a connection is lost during a TSO session, MVS keeps the session for a while and
+gives the next one to connect a logon screen, not the session. To go back to it, log
+on with `reconnect`, as in `logon hmvs01 reconnect`, then press Enter.
+
+To leave more terminals to the network, set `screen_terminals=2` in `cmdline.txt`:
+then only the first two are on the screen. To have none on the network, switch *3270
+Terminals* off, or leave networking off: the terminals on the screen don't need it.
 
 ## Options
 
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
-BMAdam's menu saves the options it changes to `bmadam.cfg`, one
+BMMainframe's menu saves the options it changes to `bmmainframe.cfg`, one
 `name=value` per line, and those win over `cmdline.txt`. Either file can be
 edited from the web UI.
 
 | Option              | Values                       | Default  | What it does |
 |---------------------|------------------------------|----------|--------------|
-| `colecovision`      | `0`, `1`                     | `0`      | A ColecoVision instead of an ADAM (Machine) |
-| `sgm`               | `0`, `1`                     | `1`      | The ColecoVision's Super Game Module (Machine) |
-| `cartridge`         | path                         | none     | The cartridge in the slot |
-| `disk1` to `disk4`  | path                         | none     | The disks in disk drives 1 to 4 |
-| `datapack`          | path                         | none     | The data pack in the data drive |
-| `keyboard_controller` | `0`, `1`                   | `0`      | The keyboard is hand controller 1 (F11) |
-| `fujinet`           | `0`, `1`                     | `0`      | FujiNet-PC can connect (Network, FujiNet; see FujiNet) |
-| `fujinet_port`      | 1 to 65535                   | `9997`   | The port FujiNet-PC connects to (Network, FujiNet Port) |
-| `joy1`, `joy2`      | `pad1`, `pad2`, `gpio1`, `gpio2`, `none` | `pad1`, `pad2` | What hand controllers 1 and 2 are (Hand Controllers) |
+| `system`            | path of a `.cnf`             | the first on the card | The system (Mainframe, System) |
+| `ipl`               | address, as `150`            | the configuration's | The disk to IPL from (Mainframe, IPL from) |
+| `autoipl`           | `0`, `1`                     | `1`      | IPL at power on |
+| `date`              | `YYYY-MM-DD HH:MM`           | none     | The date without a network, in `bmmainframe.cfg` (Mainframe, Date without a Network) |
+| `screen_terminals`  | 0 to 4                       | `4`      | How many of the terminals are on the screen; the network gets the rest |
+| `tn3270`            | `0`, `1`                     | `1`      | Terminals over the network (Network, 3270 Terminals) |
+| `tn3270_port`       | 1 to 65535                   | `3270`   | Their port |
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
 | `disk_activity`     | `0`, `1`                     | `1`      | The disk light (Video, Show Disk Activity) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |
-| `smooth`            | `0`, `1`                     | `0`      | Bilinear filtering instead of sharp pixels |
+| `smooth`            | `0`, `1`                     | `1`      | Bilinear filtering instead of sharp pixels |
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
 | `crt_curvature`     | `0`, `1`                     | `0`      | With `crt_shader`, a curved screen |
 | `crt_gpu`           | `0`, `1`                     | `1`      | Pi 4 and 5: the 3D GPU draws the smooth and CRT pictures; `0` has the ARM draw them (see [PI4.md](PI4.md)) |
 | `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only, with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
-| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at the ADAM's rate; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
-| `vsync`             | `auto`, `on`, `off`          | `auto`   | Each frame on its own display refresh (`auto`: when the display runs within 2% of 59.92 Hz) |
-| `palette`           | `0` to `3`                   | `0`      | The colours (Video, Colours): the data sheet's, black and white, strong, green monitor |
+| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` sets the display's mode; `hvs` leaves the one set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
+| `palette`           | `0` to `3`                   | `0`      | The terminal's colours: green, a 3279's, amber, white |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `sound`             | `0`, `1`                     | `1`      | Sound |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
 | `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
 | `task_time_us`      | microseconds                 | `1000` (Pi 4 and 5), `0` (older) | The least time the network, Wi-Fi and the web UI get each frame; `0` is one turn a frame |
-| `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
 | `enable_logging`    | `off`, `uart`, `file`        | `off`    | Where the log goes (see Logging) |
 | `network`           | `off`, `ethernet`, `wifi`    | `off`    | Networking (see Networking and the web UI) |
 | `webui`             | `0`, `1`                     | `1`      | Web UI when networking is on |
@@ -405,15 +368,15 @@ edited from the web UI.
 
 ## Logging
 
-BMAdam logs what it is doing, which helps when something doesn't work:
-the version, the display and sound set up, the ROMs found, the machine,
-the media in the drives, devices coming and going, and network status. Choose where it goes with `enable_logging` in
+BMMainframe logs what it is doing, which helps when something doesn't work:
+the version, the display and sound set up, the system and its
+devices, devices coming and going, and network status. Choose where it goes with `enable_logging` in
 `cmdline.txt`:
 
 - **Off** (the default, also when `enable_logging` isn't set): no log.
 - **UART**: the serial port, GPIO14 TX and GPIO15 RX at 115200 baud
   (all boards, the Pi 5 too). Needs a USB serial adapter.
-- **File**: the serial port, and `bmadam.log` in the root of the SD
+- **File**: the serial port, and `bmmainframe.log` in the root of the SD
   card. The file starts with what was logged since boot, is written to the
   card every few seconds (and is complete after a crash, a hang or
   switching off), and starts again at boot once it is over 1 MB. Download
@@ -422,41 +385,29 @@ the media in the drives, devices coming and going, and network status. Choose wh
 
 ## Troubleshooting
 
-**It says the ROMs are missing**: copy them to the `roms` folder (see
-[ROMS.txt](ROMS.txt)) and reboot. The log (see Logging) lists the ROMs it
-found.
+**"There is no system in the card's mainframe folder"**: a system is a folder in
+`mainframe` with a `.cnf` in it, or in its `conf` folder (see Systems).
 
-**The ADAM starts SmartWriter, not the disk**: the disk has nothing to
-start (a data disk), or isn't an ADAM disk image. *Disks and Data Pack*
-shows what is in each drive.
+**A disk is off: "compressed"**: convert it with Hercules's `dasdcopy` (see
+[MAINFRAMES.txt](MAINFRAMES.txt)).
 
-**A game asks for a number and the keyboard does nothing**: games read the
-hand controller's keypad, which the digits press (above); a gamepad's X and
-Y are 1 and 2.
+**The IPL stops with a wait state, or nothing appears**: look at *Mainframe*,
+*Devices* for a disk the system needs that is off, and at *IPL from*. Before
+the console works, MVS shows trouble only as a wait state code.
+
+**The keyboard does nothing**: **Esc** resets the terminal. If the status line shows
+the clock, the mainframe hasn't answered yet.
+
+**A terminal over the network stays empty**: press Enter. If it still is, activate
+it on the console (see Terminals over the network).
 
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
 display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
 
-**No sound over HDMI**: try `hdmi_drive=2` in `config.txt`, or
-`audio_out=hdmi` in `cmdline.txt`.
+**The TV cuts off the edges**: make *Video*, *Screen Size* smaller, or turn
+overscan off on the TV ("Just Scan", "Screen Fit" or "1:1").
 
-**Sound breaks up, or the menu's speed line is under 100%**: the Pi can't
-keep up. Try a faster Pi, and for the sound alone, raise `audio_buffer_ms`
-in `cmdline.txt`, e.g. to 100.
+**The keys type the wrong characters**: the keyboard map is for a US layout.
 
-**The keys type the wrong characters**: the keyboard map is for a US
-layout PC keyboard (see Keyboard).
-
-**The TV cuts off the top and bottom of the picture or the menu**: many TVs
-enlarge the picture and crop its edges (overscan). Make *Video*, *Screen
-Size* smaller (90% usually does), or turn overscan off on the TV ("Just
-Scan", "Screen Fit" or "1:1").
-
-**Keyboard or gamepad not working**: unplug it and plug it in again;
-devices can come and go while the emulator runs. Some keyboards need a
+**Keyboard not working**: unplug it and plug it in again. Some keyboards need a
 longer `usbpowerdelay` (add `usbpowerdelay=1000` to `cmdline.txt`).
-
-**8BitDo M30 2.4G buttons are wrong**: its receiver can be left in Switch
-mode, where it acts as a Switch Pro controller. With the pad connected,
-hold Home (the heart) and D-pad Down for 5 seconds until the LEDs flash; it
-goes back to its own mode and keeps it.

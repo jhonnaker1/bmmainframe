@@ -1,35 +1,19 @@
-# Updating adamcore and Circle
+# Updating the simulator and Circle
 
-## adamcore
+## The simulator
 
-adamcore is a git submodule in `third_party/adamcore`:
-https://github.com/tschak909/adamcore (Thomas Cherryhomes's). BMAdam uses
-it unchanged: what it needed changed was contributed to adamcore (its pull
-request 9). Everything specific to BMAdam is in `src/port/`:
+`third_party/sims` is the part of https://github.com/rcornwell/sims BMMainframe
+uses, with the changes in `src/patches/sims` already made; `COMMIT` there says
+which commit it is from.
 
-| File | What it has to do with adamcore |
-|---|---|
-| `src/port/adamcore.mk` | The list of adamcore's source files to compile (its `adamcore-sources.cmake`, without `net_posix.c` and `net_win32.c`) |
-| `src/port/adamcore_net.c` | Its `src/net.h` functions, on the Pi's network (FujiNet-PC connects through them) |
-| `src/port/machine.c` | Calls its API (`include/adamcore.h`): `adamcore_create()`, `adamcore_run_frame()`, the cartridge, block device and controller calls; reads its `palette_rgb` and VDP for the colours and the tests |
-
-To move to a newer adamcore:
-
-1. Point the submodule at the new commit (`git -C third_party/adamcore
-   fetch`, then `checkout` the commit).
-2. Build the PC simulator (`make -C tools/hostsim`).
-3. Compare `adamcore-sources.cmake` with `ADAMCORE_SRCS` in
-   `src/port/adamcore.mk`.
-4. Build and test on the PC first: `tools/hostsim/run_tests.sh` (with
-   `BMADAM_ROMS` and `BMADAM_MEDIA` set, see `docs/SIMULATOR.md`), and try
-   some software in the live simulator (`tools/hostsim/live.sh`). Then
-   build the kernels (`./build_sdcard.sh`) and try them on a Pi.
-5. Update the commit in `docs/THIRD_PARTY.md` and commit:
-
-   ```
-   git add third_party/adamcore src/port docs/THIRD_PARTY.md
-   git commit -m "Update adamcore to <commit>"
-   ```
+1. `tools/update_sims.sh COMMIT` fetches another commit, makes the changes and
+   copies the files over. If a change no longer applies, make it again in the
+   new source and write a new diff.
+2. Compare `IBM360`'s makefile there with `SIMS_SRCS` in `src/port/sims.mk` for
+   new files. What a new version needs of SIMH goes in `src/port/simh.c`.
+3. Run `tools/hostsim/run_tests.sh`, with `BMMAINFRAME_SYSTEM` set to MVS too (see
+   [SIMULATOR.md](SIMULATOR.md)), and try it on a Pi.
+4. Change the commit in `docs/THIRD_PARTY.md`.
 
 ## circle-stdlib (Circle and newlib)
 
@@ -38,7 +22,7 @@ same revision BMC64 uses. `make_all.sh` resets Circle and circle-newlib
 (Circle's C library) and applies the patches in `src/patches/` to them
 before building: `circle_*.diff` to Circle (multi-core and the USB FIQ,
 `BUG_ON` off for VCHIQ on core 1, Logitech Bolt keyboards, the TCP receive
-window for the web UI's uploads and the resend time for FujiNet, FatFs's
+window for the web UI's uploads and the resend time for terminals, FatFs's
 fast seek and exFAT, a cache for the card, the Pi 5's newer Ethernet chip,
 and fixes to the timer, HDMI sound refills and USB) and `newlib_*.diff` to
 circle-newlib (fast seek in big files, 64-bit file positions). Each is

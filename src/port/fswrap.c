@@ -15,11 +15,11 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * Modified for BMApple2, BMAtariST, BMTI994A and BMAdam.
+ * Modified for BMApple2, BMAtariST, BMTI994A and BMMainframe.
  *
- * fswrap.c - file system fixes for BMAdam on Circle's FatFs.
+ * fswrap.c - file system fixes for BMMainframe on Circle's FatFs.
  *
- * The kernel is linked with --wrap for the file calls below, so BMAdam's
+ * The kernel is linked with --wrap for the file calls below, so BMMainframe's
  * calls come here first, then go to the real ones.
  *
  * FatFs cannot stat() the root directory of a volume, so a file
@@ -41,7 +41,7 @@
 #include <unistd.h>
 
 #include "../host.h"
-#include "bmadam.h"
+#include "bmmainframe.h"
 
 int __real_stat(const char *path, struct stat *st);
 int __real_lstat(const char *path, struct stat *st);
@@ -59,7 +59,7 @@ int __real_mkdir(const char *path, mode_t mode);
 #define PATH_BUF 1024
 static const char *real_path(const char *path, char *buf)
 {
-	return bmadam_usb_path(path, buf, PATH_BUF) >= 0 ? buf : path;
+	return bmmainframe_usb_path(path, buf, PATH_BUF) >= 0 ? buf : path;
 }
 
 static int is_root(const char *path)
@@ -79,7 +79,7 @@ static int do_stat(const char *path, struct stat *st, int link)
 	int stick;
 	if (path == NULL || st == NULL)
 		return link ? __real_lstat(path, st) : __real_stat(path, st);
-	stick = bmadam_usb_path(path, buf, sizeof(buf));
+	stick = bmmainframe_usb_path(path, buf, sizeof(buf));
 	if (stick >= 0) {
 		if (host_usb_stick(stick) == 0) {
 			errno = ENOENT;
@@ -151,7 +151,7 @@ DIR *__wrap_opendir(const char *path)
 	char buf[PATH_BUF];
 	DIR *dir = __real_opendir(real_path(path, buf));
 	int i;
-	if (dir != NULL && bmadam_usb_is_card_root(path)) {
+	if (dir != NULL && bmmainframe_usb_is_card_root(path)) {
 		for (i = 0; i < ROOT_LISTINGS; i++) {
 			if (root_listing[i].dir == NULL) {
 				root_listing[i].dir = dir;
@@ -173,7 +173,7 @@ struct dirent *__wrap_readdir(DIR *dir)
 	for (i = 0; i < ROOT_LISTINGS; i++) {
 		if (root_listing[i].dir != dir)
 			continue;
-		folder = bmadam_usb_folder(root_listing[i].next);
+		folder = bmmainframe_usb_folder(root_listing[i].next);
 		if (folder == NULL)
 			return NULL;
 		root_listing[i].next++;

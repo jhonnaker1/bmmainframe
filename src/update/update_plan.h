@@ -20,14 +20,14 @@
 // Modified for BMA800XL from BMC64's src/update/update_plan.h: BMA800XL's
 // kernels.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // Compares the SD card with the manifest and decides, per file, what the
 // update view offers (New / Update / Changed by you) and the default choice.
 //
 
-#ifndef BMADAM_UPDATE_PLAN_H
-#define BMADAM_UPDATE_PLAN_H
+#ifndef BMMAINFRAME_UPDATE_PLAN_H
+#define BMMAINFRAME_UPDATE_PLAN_H
 
 #include "update_manifest.h"
 #include "update_zip.h"
@@ -46,7 +46,7 @@ typedef struct {
   int group;
   int status;
   int replace;           // the user's choice; defaults from status
-  int this_board;        // the kernel of the board BMAdam is running on
+  int this_board;        // the kernel of the board BMMainframe is running on
   int order;             // when it is moved into place: boot files last
 } up_item;
 

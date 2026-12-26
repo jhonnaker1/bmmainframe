@@ -1,12 +1,12 @@
 /*
- * osd.c - BMAdam's on-screen display: menus, file browser, text entry.
+ * osd.c - BMMainframe's on-screen display: menus, file browser, text entry.
  *
  * From BMTI994A (after BMCoco, BMApple2 and BMAtariST). Text is drawn in
- * BMTI994A's 8x8 font (font_adam.h), each character doubled to 16x20
- * pixels in a 640x460 area: 40 columns by 23 rows, black on cyan, as
- * SmartWriter's screen and TI BASIC's (the same TMS9918A colours).
+ * BMTI994A's 8x8 font (font_osd.h), each character doubled to 16x20
+ * pixels in a 640x460 area: 40 columns by 23 rows, green on black as the
+ * terminal's.
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 
 #include "../host.h"
-#include "bmadam.h"
+#include "bmmainframe.h"
 #include "osd.h"
 
 #define OSD_W 640
@@ -27,16 +27,14 @@
 #define CELL_W 16
 #define CELL_H 20
 
-#include "font_adam.h"
+#include "font_osd.h"
 
-/* RGB565 colours: black on cyan, dark blue for the selection and the
-   title. */
-#define C_BG      0x475e  /* cyan: the background */
-#define C_TEXT    0x0000  /* black: text */
-#define C_DIM     0x29f1  /* dark blue: labels and hints */
-#define C_BAR     0x29f1  /* the selection's bar (its text is C_BG) */
+/* RGB565 colours: a terminal's, with the selection and the title reversed. */
+#define C_BG      0x0841  /* nearly black: the background */
+#define C_TEXT    0x6fed  /* bright green: text */
+#define C_DIM     0x2589  /* green: labels and hints */
+#define C_BAR     0x2589  /* the selection's bar (its text is C_BG) */
 #define C_RED     0xf800
-#define C_DKRED   0x7800  /* the disk light, off */
 
 #define REPEAT_DELAY 0.40
 #define REPEAT_RATE  0.06
@@ -50,7 +48,7 @@ static void flush_input(void);
 
 static uint16_t *osd_fb(int *pitch)
 {
-	return bmadam_framebuffer(pitch);
+	return bmmainframe_framebuffer(pitch);
 }
 
 /* A glyph, each pixel drawn 2x2, in columns 1-5 of its 8 and with 2
@@ -144,7 +142,7 @@ void osd_open(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmadam_osd_view(TRUE);
+	bmmainframe_osd_view(TRUE);
 }
 
 void osd_close(void)
@@ -155,7 +153,7 @@ void osd_close(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmadam_osd_view(FALSE);
+	bmmainframe_osd_view(FALSE);
 }
 
 int osd_is_open(void)
@@ -204,7 +202,8 @@ static int map_usage(int usage)
 	case USAGE_ESCAPE: return OSD_KEY_BACK;
 	case USAGE_BACKSPACE: return OSD_KEY_BACKSPACE;
 	case USAGE_DELETE: return OSD_KEY_DELETE;
-	case KEY_MENU: return OSD_KEY_MENU;
+	case KEY_MENU:
+	case USAGE_F12: return OSD_KEY_MENU;
 	default: return key_char(usage);
 	}
 }
@@ -317,7 +316,7 @@ static int poll_input(int pads)
 	int usage, pressed, key;
 	double now = host_time();
 
-	if (bmadam_pending_requests()) {
+	if (bmmainframe_pending_requests()) {
 		closing = TRUE;
 		return OSD_KEY_MENU;
 	}
@@ -329,7 +328,7 @@ static int poll_input(int pads)
 		}
 		if (usage == USAGE_POWER) {
 			/* Shut Down, as during play (platform.c). */
-			bmadam_request_power(1);
+			bmmainframe_request_power(1);
 			closing = TRUE;
 			return OSD_KEY_MENU;
 		}
@@ -376,7 +375,7 @@ int osd_poll_key(int pads)
 	key = poll_input(pads);
 	if (key == OSD_KEY_NONE) {
 		/* Waits for the next display refresh. */
-		bmadam_idle();
+		bmmainframe_idle();
 		host_video_present(TRUE);
 		if (!pads)
 			flush_pads();
@@ -627,7 +626,7 @@ void osd_message(const char *text, int wait)
 	int was_open = is_open;
 	if (!was_open)
 		osd_open();
-	draw_frame("BMAdam", wait ? "Press any key" : NULL);
+	draw_frame("BMMainframe", wait ? "Press any key" : NULL);
 	draw_wrapped(5, OSD_ROWS - 7, text, C_TEXT);
 	if (wait) {
 		osd_read_key();
@@ -911,24 +910,4 @@ int osd_draw_notification(uint16_t *fb, int pitch_px, int w, int h)
 		             (unsigned char) notify_text[i], C_BG, C_TEXT);
 	draw_char_at(fb, pitch_px, x + (len - 1) * CELL_W, y, ' ', C_BG, C_TEXT);
 	return TRUE;
-}
-
-/* The disk activity line at the bottom left (platform.c): a light (lit
-   while the disk turns) and TEXT, red for an error. From BMCoco. */
-void osd_draw_disk_status(uint16_t *fb, int pitch_px, int w, int h,
-                          const char *text, int light, int error)
-{
-	int len = (int) strlen(text), x = 8, y = h - CELL_H - 4, row, col, i;
-	uint16_t lamp = light ? C_RED : C_DKRED;
-	if (y < 0 || x + (len + 3) * CELL_W > w)
-		return;
-	draw_char_at(fb, pitch_px, x, y, ' ', C_BG, C_BG);
-	for (row = 4; row < CELL_H - 4; row++)
-		for (col = 2; col < CELL_W - 2; col++)
-			fb[(y + row) * pitch_px + x + col] = lamp;
-	draw_char_at(fb, pitch_px, x + CELL_W, y, ' ', C_BG, C_BG);
-	for (i = 0; i < len; i++)
-		draw_char_at(fb, pitch_px, x + (i + 2) * CELL_W, y, (unsigned char) text[i],
-		             error ? C_RED : C_TEXT, C_BG);
-	draw_char_at(fb, pitch_px, x + (len + 2) * CELL_W, y, ' ', C_BG, C_BG);
 }

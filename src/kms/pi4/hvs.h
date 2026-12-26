@@ -17,22 +17,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+// Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 //
 // The direct display driver's use of the HVS: finds the channel that feeds
 // HDMI0 or, if none does, HDMI1, and shows planes on it through display
-// lists BMAdam writes itself, scaled by the HVS with its own filter
+// lists BMMainframe writes itself, scaled by the HVS with its own filter
 // kernels. Frames are paced by the channel's frame counter.
 //
 // Display list memory used (words): the firmware keeps the first 32 and
-// its own lists; BMAdam uses 120 words from 3072 (or 2048, or 1024,
+// its own lists; BMMainframe uses 120 words from 3072 (or 2048, or 1024,
 // whichever doesn't overlap the firmware's list for the channel): two
 // kernels, then three list slots, so the list being shown is
 // never written to.
 //
 
-#ifndef BMADAM_KMS_PI4_HVS_H_
-#define BMADAM_KMS_PI4_HVS_H_
+#ifndef BMMAINFRAME_KMS_PI4_HVS_H_
+#define BMMAINFRAME_KMS_PI4_HVS_H_
 
 #include "dlist.h"
 #include "../common/filter.h"
@@ -86,7 +86,7 @@ private:
   unsigned m_nChannel;
   unsigned m_nWidth, m_nHeight;
   uint32_t m_nFirmwareList;    // the firmware's DISPLISTx, to restore
-  unsigned m_nRegion;          // BMAdam's display list memory (words)
+  unsigned m_nRegion;          // BMMainframe's display list memory (words)
   unsigned m_nKernelSmooth, m_nKernelSharp;
   // Three list slots: the one the HVS is showing, one it takes at the next
   // frame, and one to write. With two, a second Show() before the next

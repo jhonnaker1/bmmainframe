@@ -1,26 +1,24 @@
 /*
- * profiles.c - profiles: more than one ADAM or ColecoVision on the
- * card.
+ * profiles.c - profiles: more than one mainframe on the card.
  *
- * A profile is a machine (an ADAM or a ColecoVision, with or without the
- * Super Game Module) with its own cartridge, disks, data pack, hand
- * controllers and colours. Main is the one there without any
- * profiles, whose settings are in the card's bmadam.cfg; each of the others
- * has a folder in profiles/:
+ * A profile is a system (its configuration file), how it is IPLed, and the
+ * terminal's colours. Main is the one there without any profiles, whose
+ * settings are in the card's bmmainframe.cfg; each of the others has a folder in
+ * profiles/:
  *
- *   profiles/<folder>/bmadam.cfg   its settings
+ *   profiles/<folder>/bmmainframe.cfg   its settings
  *   profiles/<folder>/profile.txt    its name (name=...)
  *   profiles/active.txt              the one to start (profile=<folder>)
  *
- * The other settings (video, sound, network) stay in the card's bmadam.cfg,
- * the same for all of them, and cartridges and disk images aren't copied: a
- * profile names them where they are. Changing profile starts the machine again,
- * as putting in another cartridge does; the Pi goes on running.
+ * The other settings (video, sound, network) stay in the card's bmmainframe.cfg,
+ * the same for all of them, and disk images aren't copied: a profile names its
+ * system where it is. Changing profile switches the mainframe off, and on with
+ * the other system; the Pi goes on running.
  *
  * The files and what can be done with them are as in BMTRS80's profiles, from
  * BMA800XL's (its src/profiles/, from BMC64's by aminch).
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for the
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -34,23 +32,23 @@
 #include <unistd.h>
 
 #include "../host.h"
-#include "bmadam.h"
+#include "bmmainframe.h"
 #include "profiles.h"
 
 #define FOLDER "profiles"
 #define ACTIVE_FILE "active.txt"
 #define NAME_FILE "profile.txt"
-#define SETTINGS_FILE "bmadam.cfg"
+#define SETTINGS_FILE "bmmainframe.cfg"
 
-static struct bmadam_profile running = {PROFILE_MAIN, "Main"};
+static struct bmmainframe_profile running = {PROFILE_MAIN, "Main"};
 static char message[120];
 
-const struct bmadam_profile *bmadam_profile_running(void)
+const struct bmmainframe_profile *bmmainframe_profile_running(void)
 {
 	return &running;
 }
 
-const char *bmadam_profiles_message(void)
+const char *bmmainframe_profiles_message(void)
 {
 	return message;
 }
@@ -72,7 +70,7 @@ static void profile_path(const char *id, const char *file, char *path, size_t si
 {
 	char name[sizeof FOLDER + 1 + PROFILE_ID_MAX + 1 + 32];
 	snprintf(name, sizeof name, "%s/%s%s%s", FOLDER, id, file[0] ? "/" : "", file);
-	bmadam_card_path(path, size, "", name);
+	bmmainframe_card_path(path, size, "", name);
 }
 
 static int file_exists(const char *path)
@@ -165,9 +163,9 @@ static int write_value(const char *path, const char *key, const char *value)
 static int write_active(const char *id)
 {
 	char path[512];
-	bmadam_card_path(path, sizeof path, "", FOLDER);
+	bmmainframe_card_path(path, sizeof path, "", FOLDER);
 	mkdir(path, 0777);
-	bmadam_card_path(path, sizeof path, FOLDER, ACTIVE_FILE);
+	bmmainframe_card_path(path, sizeof path, FOLDER, ACTIVE_FILE);
 	return write_value(path, "profile", id);
 }
 
@@ -175,8 +173,7 @@ static int write_active(const char *id)
 
 /* The settings a profile has of its own: the machine's. */
 static const char *const keys[] = {
-	"colecovision", "sgm", "cartridge", "disk1", "disk2", "disk3", "disk4", "datapack",
-	"joy1", "joy2", "keyboard_controller", "palette"
+	"system", "ipl", "autoipl", "date", "palette"
 };
 #define N_KEYS ((int) (sizeof keys / sizeof keys[0]))
 #define VALUE_MAX 512
@@ -198,7 +195,7 @@ static int find_key(const char *name)
 	return -1;
 }
 
-const char *bmadam_option(const char *name, const char *default_value)
+const char *bmmainframe_option(const char *name, const char *default_value)
 {
 	int k = is_main(running.id) ? -1 : find_key(name);
 	if (k < 0)
@@ -229,7 +226,7 @@ static int read_settings(const char *id, struct settings *s)
 	if (is_main(id) || strcmp(id, running.id) == 0) {
 		for (k = 0; k < N_KEYS; k++) {
 			const char *value = is_main(id) ? host_option(keys[k], NULL)
-			                                : bmadam_option(keys[k], NULL);
+			                                : bmmainframe_option(keys[k], NULL);
 			if (value == NULL)
 				continue;
 			snprintf(s->value[k], VALUE_MAX, "%s", value);
@@ -252,7 +249,7 @@ static int read_settings(const char *id, struct settings *s)
 	return TRUE;
 }
 
-int bmadam_option_save(const char *name, const char *value)
+int bmmainframe_option_save(const char *name, const char *value)
 {
 	int k = is_main(running.id) ? -1 : find_key(name);
 	if (k < 0)
@@ -282,7 +279,7 @@ static int valid_name(const char *name, char *why, size_t size)
 	return TRUE;
 }
 
-static int read_profile(const char *id, struct bmadam_profile *p)
+static int read_profile(const char *id, struct bmmainframe_profile *p)
 {
 	char path[512], name[PROFILE_NAME_MAX + 2], ignored[8];
 	if (!valid_id(id))
@@ -301,19 +298,19 @@ static int read_profile(const char *id, struct bmadam_profile *p)
 
 static int by_name(const void *a, const void *b)
 {
-	const struct bmadam_profile *x = a, *y = b;
+	const struct bmmainframe_profile *x = a, *y = b;
 	int order = strcasecmp(x->name, y->name);
 	return order != 0 ? order : strcmp(x->id, y->id);
 }
 
-int bmadam_profiles_list(struct bmadam_profile list[PROFILES_MAX])
+int bmmainframe_profiles_list(struct bmmainframe_profile list[PROFILES_MAX])
 {
 	char path[512];
 	struct dirent *e;
 	DIR *dir;
 	int n = 1;
 	read_profile(PROFILE_MAIN, &list[0]);
-	bmadam_card_path(path, sizeof path, "", FOLDER);
+	bmmainframe_card_path(path, sizeof path, "", FOLDER);
 	dir = opendir(path);
 	if (dir == NULL)
 		return n;
@@ -327,22 +324,22 @@ int bmadam_profiles_list(struct bmadam_profile list[PROFILES_MAX])
 
 /* ---- Starting and changing ------------------------------------------------------ */
 
-void bmadam_profiles_start(void)
+void bmmainframe_profiles_start(void)
 {
 	static struct settings s;
 	char path[512], id[PROFILE_ID_MAX + 2];
-	struct bmadam_profile p;
-	bmadam_card_path(path, sizeof path, FOLDER, ACTIVE_FILE);
+	struct bmmainframe_profile p;
+	bmmainframe_card_path(path, sizeof path, FOLDER, ACTIVE_FILE);
 	if (read_value(path, "profile", id, sizeof id) && !is_main(id)) {
 		if (read_profile(id, &p) && read_settings(id, &s)) {
 			current = s;
 			running = p;
 		} else {
 			snprintf(message, sizeof message, "Profile %s can't be read: started Main", id);
-			printf("BMAdam: %s\n", message);
+			printf("BMMainframe: %s\n", message);
 		}
 	}
-	printf("BMAdam: profile %s\n", running.name);
+	printf("BMMainframe: profile %s\n", running.name);
 }
 
 static int cannot_write(char *why, size_t size)
@@ -357,10 +354,10 @@ static int no_such_profile(char *why, size_t size)
 	return FALSE;
 }
 
-int bmadam_profile_switch(const char *id, char *why, size_t size)
+int bmmainframe_profile_switch(const char *id, char *why, size_t size)
 {
 	static struct settings s;
-	struct bmadam_profile p;
+	struct bmmainframe_profile p;
 	if (strcmp(id, running.id) == 0) {
 		snprintf(why, size, "%s is already running.", running.name);
 		return FALSE;
@@ -368,7 +365,7 @@ int bmadam_profile_switch(const char *id, char *why, size_t size)
 	if (!read_profile(id, &p))
 		return no_such_profile(why, size);
 	if (!read_settings(id, &s)) {
-		snprintf(why, size, "%s has no settings (bmadam.cfg).", p.name);
+		snprintf(why, size, "%s has no settings (bmmainframe.cfg).", p.name);
 		return FALSE;
 	}
 	if (!write_active(id))
@@ -376,8 +373,8 @@ int bmadam_profile_switch(const char *id, char *why, size_t size)
 	message[0] = '\0';
 	current = s;
 	running = p;
-	printf("BMAdam: profile %s\n", running.name);
-	bmadam_profile_changed();
+	printf("BMMainframe: profile %s\n", running.name);
+	bmmainframe_profile_changed();
 	return TRUE;
 }
 
@@ -430,15 +427,15 @@ static void remove_files(const char *id)
 	rmdir(path);
 }
 
-int bmadam_profile_create(const char *name, char *why, size_t size)
+int bmmainframe_profile_create(const char *name, char *why, size_t size)
 {
 	static struct settings s;
-	struct bmadam_profile p;
+	struct bmmainframe_profile p;
 	char path[512];
 	if (!valid_name(name, why, size))
 		return FALSE;
 	strcpy(p.name, name);
-	bmadam_card_path(path, sizeof path, "", FOLDER);
+	bmmainframe_card_path(path, sizeof path, "", FOLDER);
 	mkdir(path, 0777);
 	if (!new_id(name, p.id))
 		return cannot_write(why, size);
@@ -453,13 +450,13 @@ int bmadam_profile_create(const char *name, char *why, size_t size)
 	}
 	current = s;
 	running = p;
-	printf("BMAdam: new profile %s\n", p.name);
+	printf("BMMainframe: new profile %s\n", p.name);
 	return TRUE;
 }
 
-int bmadam_profile_rename(const char *id, const char *name, char *why, size_t size)
+int bmmainframe_profile_rename(const char *id, const char *name, char *why, size_t size)
 {
-	struct bmadam_profile p;
+	struct bmmainframe_profile p;
 	char path[512];
 	if (is_main(id)) {
 		snprintf(why, size, "Main keeps its name.");
@@ -477,9 +474,9 @@ int bmadam_profile_rename(const char *id, const char *name, char *why, size_t si
 	return TRUE;
 }
 
-int bmadam_profile_delete(const char *id, char *why, size_t size)
+int bmmainframe_profile_delete(const char *id, char *why, size_t size)
 {
-	struct bmadam_profile p;
+	struct bmmainframe_profile p;
 	if (is_main(id) || strcmp(id, running.id) == 0) {
 		snprintf(why, size, is_main(id) ? "Main can't be deleted."
 		                                : "The running profile can't be deleted.");
@@ -490,7 +487,7 @@ int bmadam_profile_delete(const char *id, char *why, size_t size)
 	remove_files(id);
 	if (read_profile(id, &p))
 		return cannot_write(why, size);
-	printf("BMAdam: deleted profile %s\n", id);
+	printf("BMMainframe: deleted profile %s\n", id);
 	return TRUE;
 }
 
@@ -500,7 +497,7 @@ int bmadam_profile_delete(const char *id, char *why, size_t size)
    (platform.c). */
 enum { STATE_IDLE, STATE_CLAIMED, STATE_QUEUED, STATE_WORKING, STATE_DONE, STATE_ABANDONED };
 static int state;
-static enum bmadam_profile_job request_job;
+static enum bmmainframe_profile_job request_job;
 static char request_a[80], request_b[80];
 static int answer_status;
 static char answer[64 * 1024];
@@ -512,7 +509,7 @@ static int change_state(int from, int to)
 	                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
 }
 
-int bmadam_profile_request(enum bmadam_profile_job job, const char *a, const char *b)
+int bmmainframe_profile_request(enum bmmainframe_profile_job job, const char *a, const char *b)
 {
 	if (!change_state(STATE_IDLE, STATE_CLAIMED))
 		return FALSE;
@@ -523,7 +520,7 @@ int bmadam_profile_request(enum bmadam_profile_job job, const char *a, const cha
 	return TRUE;
 }
 
-int bmadam_profile_result(const char **text, int timeout)
+int bmmainframe_profile_result(const char **text, int timeout)
 {
 	for (;;) {
 		int now = __atomic_load_n(&state, __ATOMIC_ACQUIRE);
@@ -542,7 +539,7 @@ int bmadam_profile_result(const char **text, int timeout)
 	}
 }
 
-void bmadam_profile_release(void)
+void bmmainframe_profile_release(void)
 {
 	change_state(STATE_DONE, STATE_IDLE);
 }
@@ -582,29 +579,22 @@ static const char *setting(const struct settings *s, const char *name)
 	return s->has[k] ? s->value[k] : "";
 }
 
-/* What is in the slot and the drives: files' names, without their folders. */
+/* Its configuration file, without its folder. */
 static void add_media(const struct settings *s)
 {
-	static const char *const names[][2] = {
-		{"cartridge", "Cartridge"}, {"disk1", "Drive 1"}, {"disk2", "Drive 2"},
-		{"disk3", "Drive 3"}, {"disk4", "Drive 4"}, {"datapack", "Data Drive"}
-	};
-	int i, n = 0;
-	for (i = 0; i < (int) (sizeof names / sizeof names[0]); i++) {
-		const char *path = setting(s, names[i][0]), *slash = strrchr(path, '/');
-		if (path[0] == '\0')
-			continue;
-		add("%s{\"drive\":\"%s\",\"image\":", n++ ? "," : "", names[i][1]);
-		add_string(slash ? slash + 1 : path);
-		add("}");
-	}
+	const char *path = setting(s, "system"), *slash = strrchr(path, '/');
+	if (path[0] == '\0')
+		return;
+	add("{\"drive\":\"Configuration\",\"image\":");
+	add_string(slash ? slash + 1 : path);
+	add("}");
 }
 
 static void list_profiles(void)
 {
-	static struct bmadam_profile list[PROFILES_MAX];
+	static struct bmmainframe_profile list[PROFILES_MAX];
 	static struct settings s;
-	int n = bmadam_profiles_list(list), i;
+	int n = bmmainframe_profiles_list(list), i;
 	add("{\"running\":\"%s\",\"message\":", running.id);
 	add_string(message);
 	add(",\"profiles\":[");
@@ -613,8 +603,10 @@ static void list_profiles(void)
 		read_settings(list[i].id, &s);
 		add("%s{\"id\":\"%s\",\"name\":", i ? "," : "", list[i].id);
 		add_string(list[i].name);
-		add(",\"machine\":\"%s\",\"media\":[", bmadam_machine_name(
-		        bmadam_text_on(setting(&s, "colecovision"), FALSE)));
+		add(",\"machine\":");
+		add_string(setting(&s, "system")[0] ? bmmainframe_system_name(setting(&s, "system"))
+		                                    : "The first system on the card");
+		add(",\"media\":[");
 		add_media(&s);
 		add("]}");
 		/* The answer has to end properly. */
@@ -626,13 +618,13 @@ static void list_profiles(void)
 	add("]}");
 }
 
-int bmadam_profile_request_pending(void)
+int bmmainframe_profile_request_pending(void)
 {
 	return __atomic_load_n(&state, __ATOMIC_ACQUIRE) == STATE_QUEUED
 	       && request_job != PROFILE_JOB_LIST;
 }
 
-void bmadam_do_profile_request(enum bmadam_profile_when when)
+void bmmainframe_do_profile_request(enum bmmainframe_profile_when when)
 {
 	char why[160] = "OK";
 	int ok = TRUE;
@@ -648,12 +640,12 @@ void bmadam_do_profile_request(enum bmadam_profile_when when)
 		ok = FALSE;
 	} else switch (request_job) {
 	case PROFILE_JOB_LIST: list_profiles(); break;
-	case PROFILE_JOB_SWITCH: ok = bmadam_profile_switch(request_a, why, sizeof why); break;
-	case PROFILE_JOB_CREATE: ok = bmadam_profile_create(request_a, why, sizeof why); break;
+	case PROFILE_JOB_SWITCH: ok = bmmainframe_profile_switch(request_a, why, sizeof why); break;
+	case PROFILE_JOB_CREATE: ok = bmmainframe_profile_create(request_a, why, sizeof why); break;
 	case PROFILE_JOB_RENAME:
-		ok = bmadam_profile_rename(request_a, request_b, why, sizeof why);
+		ok = bmmainframe_profile_rename(request_a, request_b, why, sizeof why);
 		break;
-	case PROFILE_JOB_DELETE: ok = bmadam_profile_delete(request_a, why, sizeof why); break;
+	case PROFILE_JOB_DELETE: ok = bmmainframe_profile_delete(request_a, why, sizeof why); break;
 	}
 	if (request_job != PROFILE_JOB_LIST)
 		add("%s", why);

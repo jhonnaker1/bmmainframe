@@ -20,7 +20,7 @@
 #
 # Modified for BMA800XL from BMC64's tools/gen_webui_assets.py: its name.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMAdam.
+# Modified for BMApple2, BMAtariST, BMTI994A, BMTRS80 and BMMainframe.
 #
 
 """Embed the web UI static assets into a C source file (from BMC64).

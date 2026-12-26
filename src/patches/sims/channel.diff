@@ -1,0 +1,64 @@
+--- a/IBM360/ibm360_chan.c
++++ b/IBM360/ibm360_chan.c
+@@ -766,6 +766,16 @@
+     irq_pend = 1;
+     sim_debug(DEBUG_DETAIL, &cpu_dev, "chan_end(%x, %x) %x %04x end\n", addr, flags,
+                  chan->chan_status, chan->ccw_flags);
++}
++
++/*
++ * Return true if current command is chained to another one.
++ */
++int
++chan_chained(uint16 addr) {
++    struct _chanctl *chan = find_subchan(addr);
++
++    return chan != NULL && (chan->ccw_flags & FLAG_CC) != 0;
+ }
+ 
+ /*
+@@ -816,8 +826,12 @@
+     sim_debug(DEBUG_CMD, &cpu_dev, "SIO %03x %03x %02x %x %x\n", addr, chan->daddr,
+               chan->ccw_cmd, chan->ccw_flags, chan->chan_status);
+ 
+-    /* If pending status is for us, return it with status code */
+-    if (chan->daddr == addr && chan->chan_status != 0) {
++    /* If pending status is for us, return it with status code. But not when
++       it is only the channel end of a command with more chained to it: the
++       subchannel is still working then, and storing the status would lose it */
++    if (chan->daddr == addr && chan->chan_status != 0 &&
++        ((chan->ccw_flags & (FLAG_CD|FLAG_CC)) == 0 ||
++         (chan->chan_status & (ERROR_STATUS & ~STATUS_PCI)) != 0)) {
+         store_csw(chan);
+         return 1;
+     }
+@@ -1255,7 +1269,7 @@
+                    nchan = 32;
+              }
+          } else if ((uptr->flags & UNIT_M_CTYPE) == UNIT_MUX) {
+-             nchan = UNIT_G_SCHAN(uptr->flags);
++             nchan = uptr->schans;   /* One more than UNIT_G_SCHAN: device 80 */
+          }
+          /* Scan all subchannels on this channel */
+          for (j = 0; j < nchan; j++) {
+@@ -1381,6 +1395,20 @@
+     return SCPE_OK;
+ }
+ 
++/* A device that was connected while the machine runs. */
++void
++chan_add_dev(UNIT *uptr, DEVICE *dptr)
++{
++    uint16            addr = GET_UADDR(uptr->u3);
++    struct _dev      *dev = find_device(addr);
++
++    if (dev != NULL) {
++        dev->unit = uptr;
++        dev->dibp = (DIB *) dptr->ctxt;
++        dev->dev_addr = addr;
++    }
++}
++
+ /*
+  * Scan all devices and create the device mapping.
+  */

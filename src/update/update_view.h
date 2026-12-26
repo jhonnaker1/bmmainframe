@@ -20,16 +20,16 @@
 // From BMC64's src/update/update_view.h, unchanged apart from the BMA800XL
 // name.
 //
-// Modified for BMAdam.
+// Modified for BMMainframe.
 //
 // The update view: a full-screen screen of its own (not built from the menus)
 // where the user chooses Replace or Keep for each changed file.
 //
 
-#ifndef BMADAM_UPDATE_VIEW_H
-#define BMADAM_UPDATE_VIEW_H
+#ifndef BMMAINFRAME_UPDATE_VIEW_H
+#define BMMAINFRAME_UPDATE_VIEW_H
 
-// Reads /bmadam-update.zip, shows the view and applies the update if the user
+// Reads /bmmainframe-update.zip, shows the view and applies the update if the user
 // asks for it (then reboots). Returns if the user chose not to update now.
 void uv_run(void);
 

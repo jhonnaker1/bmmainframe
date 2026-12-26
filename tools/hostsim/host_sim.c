@@ -1,13 +1,14 @@
 /*
- * host_sim.c - runs the BMAdam emulator port on a PC for testing.
+ * host_sim.c - runs the BMMainframe emulator port on a PC for testing.
  *
  * Implements src/host.h with a simulated display, sound output and input,
- * so adamcore and the port in src/port/ can be tested without a Raspberry Pi.
+ * so the mainframe and the port in src/port/ can be tested without a Raspberry Pi.
  * Time is virtual: each display refresh advances the clock by one frame of
- * a 60 Hz (or BMADAM_REFRESH Hz) display, so tests run as fast as the PC
+ * a 60 Hz (or BMMAINFRAME_REFRESH Hz) display, so tests run as fast as the PC
  * allows.
  *
- * A script on standard input drives the test, one command per line:
+ * A script on standard input drives the test, one command per line. A frame
+ * written +N is N frames after the last command was done:
  *
  *   <frame> key <usage> <0|1>     press or release a key (USB HID usage)
  *   <frame> type <text>            type text (US layout, one key per frame)
@@ -21,36 +22,38 @@
  *   <frame> stat <path>            the same for stat(): dir, file or missing
  *   <frame> mouse <dx> <dy> <buttons>  the mouse moves (buttons: bit 0 left)
  *   <frame> shot <file.ppm>        save the visible screen
- *   <frame> text                   print the screen's text (the VDP's names)
+ *   <frame> text                   print the terminal's screen
+ *   <frame> wait <text>            the script waits until the text is on the
+ *                                  screen (a minute at most, or it fails)
  *   <frame> audio                  print audio statistics
  *   <frame> webui <reboot|coldstart|capture>  a request from the web UI
  *   <frame> capture-result [timeout]  what the web UI gets for its capture
  *   <frame> run <path>             the web UI starts a file
- *   <frame> media <1-6> [path]     the web UI puts a disk (1-4), data pack (5)
- *                                  or cartridge (6) in, or takes it out
- *   <frame> media-result [timeout] what the web UI gets for that
- *   <frame> slots                  what the web UI shows in them
+ *   <frame> tape <address> <path|-> <ring> [volser]  puts a tape on a drive (a
+ *                                  new one, with a volser), or takes it off
+ *   <frame> shutdown [off]         the menu's Shut Down the System (and the Pi)
+ *   <frame> devices                what the web UI shows of them
  *   <frame> quit                   end the test
  *
- * BMADAM_SIM_CONNECT_FRAMES=N makes background work (the modem's
+ * BMMAINFRAME_SIM_CONNECT_FRAMES=N makes background work (the modem's
  * connecting) start N frames late, as a slow server would on the Pi.
  *
- * BMADAM_SIM_WAV=FILE writes the sound played to a WAV file.
+ * BMMAINFRAME_SIM_WAV=FILE writes the sound played to a WAV file.
  *
- * BMADAM_SIM_WORK_US=N makes the work between the emulator's yields take N
+ * BMMAINFRAME_SIM_WORK_US=N makes the work between the emulator's yields take N
  * microseconds of the virtual clock, as on a slower Pi.
  *
- * BMADAM_SIM_TYPE_FRAMES=N holds each key typed N frames, and waits as
+ * BMMAINFRAME_SIM_TYPE_FRAMES=N holds each key typed N frames, and waits as
  * long after it (3).
  *
- * BMADAM_SIM_RATE=48000 plays the sound at the Pi 4 and 5's HDMI rate
+ * BMMAINFRAME_SIM_RATE=48000 plays the sound at the Pi 4 and 5's HDMI rate
  * (the latency asked for is taken at 44.1 kHz, as there).
  *
- * With BMADAM_LIVE=PORT it runs in real time instead, with no script: the
+ * With BMMAINFRAME_LIVE=PORT it runs in real time instead, with no script: the
  * screen, keyboard, gamepads and sound are in a web page at
  * http://127.0.0.1:PORT/ (live.c, live.html). tools/hostsim/live.sh starts it.
  *
- * This file is part of BMAdam, a bare metal Coleco ADAM emulator for
+ * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -105,20 +108,23 @@ int __real_rename(const char *from, const char *to) { return rename(from, to); }
 int __real_mkdir(const char *path, mode_t mode) { return mkdir(path, mode); }
 
 /* From src/port/platform.c, called by the web UI on the Pi. */
-void bmadam_request_power(int power_off);
-void bmadam_request_coldstart(void);
+void bmmainframe_request_power(int power_off);
+void bmmainframe_request_coldstart(void);
 #include "../../src/port/screen_capture.h"
-#include "../../src/port/web_media.h"
+#include "../../src/port/web_devices.h"
+#include "../../src/port/terminals.h"
+#include "../../src/port/bmmainframe.h"
+#include "../../src/port/mainframe.h"
 #include "../../src/port/profiles.h"
+#include "../../src/port/tapefile.h"
 void emu_autostart_interrupt(const char *path);
-void adam_screen_text(char *out, unsigned size);
 
 /* ---- Options ---------------------------------------------------------------- */
 
 static const char *option(const char *name)
 {
 	static char buf[1024];
-	const char *cmdline = getenv("BMADAM_CMDLINE");
+	const char *cmdline = getenv("BMMAINFRAME_CMDLINE");
 	char *p, *save = NULL;
 	size_t n = strlen(name);
 	if (cmdline == NULL)
@@ -131,8 +137,8 @@ static const char *option(const char *name)
 	return NULL;
 }
 
-/* Settings changed by the menu, which win over BMADAM_CMDLINE, as
-   bmadam.cfg does on the Pi. Saved to ./bmadam.cfg. */
+/* Settings changed by the menu, which win over BMMAINFRAME_CMDLINE, as
+   bmmainframe.cfg does on the Pi. Saved to ./bmmainframe.cfg. */
 static char set_name[48][24], set_value[48][256];
 static int n_set;
 
@@ -151,9 +157,26 @@ int host_option_set(const char *name, const char *value)
 	return 1;
 }
 
+/* What an earlier run in the same folder saved. */
+static void load_options(void)
+{
+	char line[300];
+	FILE *f = fopen("bmmainframe.cfg", "r");
+	while (f != NULL && fgets(line, sizeof line, f) != NULL) {
+		char *value = strchr(line, '=');
+		line[strcspn(line, "\r\n")] = '\0';
+		if (value == NULL || line[0] == '#')
+			continue;
+		*value++ = '\0';
+		host_option_set(line, value);
+	}
+	if (f != NULL)
+		fclose(f);
+}
+
 int host_options_save(void)
 {
-	FILE *f = fopen("bmadam.cfg", "w");
+	FILE *f = fopen("bmmainframe.cfg", "w");
 	int i;
 	if (f == NULL)
 		return 0;
@@ -190,13 +213,21 @@ double host_option_double(const char *name, double default_value)
 	return v ? atof(v) : default_value;
 }
 
+void *host_cache_memory(size_t *size)
+{
+	/* BMMAINFRAME_SIM_CACHE: how much, in KB */
+	const char *kb = getenv("BMMAINFRAME_SIM_CACHE");
+	*size = (size_t) (kb != NULL ? atol(kb) : 256 * 1024) << 10;
+	return *size > 0 ? malloc(*size) : NULL;
+}
+
 /* ---- Time ----------------------------------------------------------------- */
 
 static double now = 0.0;
 static double refresh = 60.0;
 static double refresh_later = 0.0;  /* refresh rate after start up */
 static volatile long frame = 0;
-static long connect_frames = 0;  /* BMADAM_SIM_CONNECT_FRAMES */
+static long connect_frames = 0;  /* BMMAINFRAME_SIM_CONNECT_FRAMES */
 static long presents = 0;
 
 static void tick(void);
@@ -232,13 +263,13 @@ void host_sleep_us(unsigned us)
 	tick();
 }
 
-/* BMADAM_SIM_WORK_US: how long the emulator's work between yields takes
+/* BMMAINFRAME_SIM_WORK_US: how long the emulator's work between yields takes
    on the virtual clock (a Pi slower than the PC). */
 void host_yield(void)
 {
 	static double work = -1.0;
 	if (work < 0.0) {
-		const char *v = getenv("BMADAM_SIM_WORK_US");
+		const char *v = getenv("BMMAINFRAME_SIM_WORK_US");
 		work = v != NULL ? atof(v) / 1e6 : 0.0;
 	}
 	if (live)
@@ -247,9 +278,23 @@ void host_yield(void)
 		now += 1e-7 + work;
 }
 
+/* The mainframe ran until UNTIL (src/port/simh.c). Live, it is ahead of the
+   clock by now: it is as fast as the machine it stands for. */
+void host_sim_ran(double until)
+{
+	if (live) {
+		double left = until - real_time();
+		if (left > 0.0)
+			usleep((useconds_t) (left * 1e6));
+	} else if (now < until) {
+		now = until;
+	}
+	tick();
+}
+
 /* ---- Sound ---------------------------------------------------------------- */
 
-/* The output's rate: the VideoCore's 44100 Hz, or BMADAM_SIM_RATE (48000
+/* The output's rate: the VideoCore's 44100 Hz, or BMMAINFRAME_SIM_RATE (48000
    for the Pi 4 and 5's HDMI, which take the latency at 44100 Hz). */
 static unsigned hw_rate = 44100;
 #define HW_RATE hw_rate
@@ -284,7 +329,7 @@ static void sound_advance(void)
 
 unsigned host_sound_open(unsigned freq, int channels, unsigned latency_frames)
 {
-	const char *rate = getenv("BMADAM_SIM_RATE");
+	const char *rate = getenv("BMMAINFRAME_SIM_RATE");
 	(void) freq;
 	if (rate != NULL && atoi(rate) >= 8000)
 		hw_rate = (unsigned) atoi(rate);
@@ -305,7 +350,7 @@ unsigned host_sound_free_frames(void)
 	return snd_buffered >= cap ? 0 : (unsigned) (cap - snd_buffered);
 }
 
-/* BMADAM_SIM_WAV=FILE: everything played, as a WAV file (its header is
+/* BMMAINFRAME_SIM_WAV=FILE: everything played, as a WAV file (its header is
    written again as it grows, so it's whole however the run ends). */
 static FILE *wav;
 static unsigned long wav_bytes;
@@ -339,7 +384,7 @@ static void wav_write(const int16_t *samples, unsigned frames)
 {
 	static int tried;
 	if (!tried) {
-		const char *name = getenv("BMADAM_SIM_WAV");
+		const char *name = getenv("BMMAINFRAME_SIM_WAV");
 		tried = 1;
 		if (name != NULL && (wav = fopen(name, "wb")) != NULL)
 			wav_header();
@@ -350,11 +395,11 @@ static void wav_write(const int16_t *samples, unsigned frames)
 	wav_header();
 }
 
-/* BMADAM_SOUND_MIN_MS sets the board's shortest buffer (none by
+/* BMMAINFRAME_SOUND_MIN_MS sets the board's shortest buffer (none by
    default), as the Pi 4 and 5 have one (src/av/sound.cpp). */
 unsigned host_sound_min_buffer_ms(void)
 {
-	const char *ms = getenv("BMADAM_SOUND_MIN_MS");
+	const char *ms = getenv("BMMAINFRAME_SOUND_MIN_MS");
 	return ms ? (unsigned) atoi(ms) : 0;
 }
 
@@ -490,7 +535,7 @@ int host_pad_axis(int pad, int axis)
 int host_gpio_joystick(int port) { return port >= 0 && port < 2 ? gpio[port] : 0; }
 
 /* The USB sticks are the folders usb/, usb2/ and usb3/ in the test's
-   directory. BMADAM_USB=N has the first N plugged in from the start; the
+   directory. BMMAINFRAME_USB=N has the first N plugged in from the start; the
    script's "usb" command plugs one in or pulls it out. */
 static unsigned usb_stick[HOST_USB_STICKS];
 static unsigned usb_sticks;
@@ -498,7 +543,7 @@ static int usb_started;
 
 static void usb_start(void)
 {
-	const char *env = getenv("BMADAM_USB");
+	const char *env = getenv("BMMAINFRAME_USB");
 	int n, count = env ? atoi(env) : 0;
 	if (usb_started)
 		return;
@@ -566,8 +611,7 @@ static int char_usage(int c, int *shift)
 }
 
 /* Pending typed text: each key held for 3 frames and released for 3, about
-   as fast as a quick typist, and slow enough for Color BASIC's keyboard
-   scan. */
+   as fast as a quick typist. */
 static char typing[1024];
 static int typing_pos = -1, typing_up = 0, typing_wait = 0;
 
@@ -583,7 +627,7 @@ static void type_step(void)
 	{
 		static int pace = -1;
 		if (pace < 0) {
-			const char *v = getenv("BMADAM_SIM_TYPE_FRAMES");
+			const char *v = getenv("BMMAINFRAME_SIM_TYPE_FRAMES");
 			pace = v != NULL && atoi(v) > 0 ? atoi(v) : 3;
 		}
 		typing_wait = pace - 1;
@@ -609,8 +653,41 @@ static char line[1100];
 static int have_line = 0;
 static long line_frame = -1;
 
+static int on_screen(const char *text)
+{
+	struct term3270 *t = terminal(bmmainframe_shown_terminal());
+	char row[T3270_COLS + 1];
+	int r;
+	for (r = 0; t != NULL && r < T3270_ROWS; r++) {
+		t3270_line(t, r, row);
+		if (strstr(row, text) != NULL)
+			return 1;
+	}
+	return 0;
+}
+
+static void print_screen(void)
+{
+	struct term3270 *t = terminal(bmmainframe_shown_terminal());
+	char row[T3270_COLS + 1];
+	int r;
+	fprintf(stderr, "[sim] frame %ld: screen:\n", frame);
+	for (r = 0; t != NULL && r < T3270_ROWS; r++) {
+		t3270_line(t, r, row);
+		fprintf(stderr, "%s\n", row);
+	}
+	fprintf(stderr, "[sim] end of screen\n");
+}
+
 static void run_script(void)
 {
+	static long last_frame, waited;
+	if (typing_pos >= 0) {         /* what is typed goes in first */
+		last_frame = frame;
+		if (have_line && line[0] == '+')
+			line_frame = frame + atol(line + 1);
+		return;
+	}
 	for (;;) {
 		char cmd[32];
 		int n;
@@ -623,13 +700,28 @@ static void run_script(void)
 			if (line[0] == '#' || line[0] == '\0')
 				continue;
 			have_line = 1;
-			line_frame = atol(line);
+			line_frame = line[0] == '+' ? last_frame + atol(line + 1) : atol(line);
 		}
 		if (frame < line_frame)
 			return;
 		have_line = 0;
-		if (sscanf(line, "%*ld %31s%n", cmd, &n) != 1)
+		if (sscanf(line, "%*s %31s%n", cmd, &n) != 1)
 			continue;
+		last_frame = frame;
+		if (strcmp(cmd, "wait") == 0) {
+			if (!on_screen(line + n + 1)) {
+				if (++waited > 60 * 60) {
+					fprintf(stderr, "[sim] FAILED: waited for \"%s\"\n", line + n + 1);
+					print_screen();
+					exit(1);
+				}
+				have_line = 1;
+				return;
+			}
+			fprintf(stderr, "[sim] frame %ld: found \"%s\"\n", frame, line + n + 1);
+			waited = 0;
+			continue;
+		}
 		if (strcmp(cmd, "key") == 0) {
 			int usage, pressed;
 			sscanf(line + n, "%i %d", &usage, &pressed);
@@ -646,6 +738,7 @@ static void run_script(void)
 			}
 			typing_pos = 0;
 			typing_up = 0;
+			return;
 		} else if (strcmp(cmd, "pad") == 0) {
 			int pad, bits;
 			sscanf(line + n, "%d %i", &pad, &bits);
@@ -671,20 +764,24 @@ static void run_script(void)
 			}
 			usb_start();
 			usb_stick[stick - 1] = in ? ++usb_sticks : 0;
+		} else if (strcmp(cmd, "tape") == 0) {
+			unsigned address;
+			int ring = 0, i;
+			char path[512], volser[7];
+			if (sscanf(line + n, "%x %511s %d %6s", &address, path, &ring, volser) == 4)
+				tape_make(path, volser);
+			for (i = 0; i < mf_device_count(); i++)
+				if (mf_device(i)->address == address && mf_device(i)->kind == MF_TAPE) {
+					mf_set_ring(i, ring);
+					if (strcmp(path, "-") == 0)
+						bmmainframe_unmount(i);
+					else
+						bmmainframe_mount(i, path);
+				}
+		} else if (strcmp(cmd, "shutdown") == 0) {
+			fprintf(stderr, "[sim] frame %ld: shutdown: %d\n", frame, bmmainframe_shut_down(line[n] != '\0'));
 		} else if (strcmp(cmd, "run") == 0) {
 			emu_autostart_interrupt(line + n + 1);
-		} else if (strcmp(cmd, "media") == 0) {
-			const char *arg = line + n + strspn(line + n, " ");
-			fprintf(stderr, "[sim] media request: %s\n",
-			        bmadam_request_media(*arg - '1', arg[1] == ' ' ? arg + 2 : "")
-			        ? "queued" : "busy");
-		} else if (strcmp(cmd, "media-result") == 0) {
-			static const char *const text[] = {
-				"pending", "done", "wrong kind", "unreadable", "no drive",
-				"updating", "timed out"
-			};
-			fprintf(stderr, "[sim] media result: %s\n",
-			        text[bmadam_media_request_result(strstr(line + n, "timeout") != NULL)]);
 		} else if (strcmp(cmd, "profile") == 0) {
 			/* As the web UI's /api/profiles: a job and what it's for,
 			   "rename ID|NAME". */
@@ -695,43 +792,39 @@ static void run_script(void)
 			for (j = 0; j < 5; j++)
 				if (strcmp(job, jobs[j]) == 0)
 					fprintf(stderr, "[sim] profile request: %s\n",
-					        bmadam_profile_request(j, a, b) ? "queued" : "busy");
+					        bmmainframe_profile_request(j, a, b) ? "queued" : "busy");
 		} else if (strcmp(cmd, "profile-result") == 0) {
 			const char *text = "";
-			int status = bmadam_profile_result(&text, strstr(line + n, "timeout") != NULL);
+			int status = bmmainframe_profile_result(&text, strstr(line + n, "timeout") != NULL);
 			fprintf(stderr, "[sim] frame %ld profile result: %d %s\n", frame, status, text);
 			if (status != 0)
-				bmadam_profile_release();
-		} else if (strcmp(cmd, "slots") == 0) {
-			char path[BMADAM_MEDIA_PATH_MAX];
-			int d;
-			for (d = 0; d < BMADAM_MEDIA_SLOTS; d++) {
-				int on = bmadam_media_status(d, path);
-				fprintf(stderr, "[sim] frame %ld slot %d: %s%s\n", frame, d + 1,
-				        path[0] ? path : "empty", on ? "" : " (off)");
-			}
+				bmmainframe_profile_release();
+		} else if (strcmp(cmd, "devices") == 0) {
+			struct bmmainframe_web_device d;
+			int i;
+			for (i = 0; bmmainframe_web_device(i, &d); i++)
+				fprintf(stderr, "[sim] device %03X %s %s%s%s\n", d.address, d.type, d.file,
+				        d.problem[0] ? " off: " : "", d.problem);
 		} else if (strcmp(cmd, "shot") == 0) {
 			screenshot(line + n + 1);
 		} else if (strcmp(cmd, "text") == 0) {
-			static char text[2200];
-			adam_screen_text(text, sizeof text);
-			fprintf(stderr, "[sim] frame %ld: screen:\n%s[sim] end of screen\n", frame, text);
+			print_screen();
 		} else if (strcmp(cmd, "webui") == 0) {
 			if (strstr(line + n, "reboot"))
-				bmadam_request_power(0);
+				bmmainframe_request_power(0);
 			else if (strstr(line + n, "coldstart"))
-				bmadam_request_coldstart();
+				bmmainframe_request_coldstart();
 			else if (strstr(line + n, "capture"))
 				fprintf(stderr, "[sim] screen capture request: %s\n",
-				        bmadam_request_screen_capture() ? "queued" : "busy");
+				        bmmainframe_request_screen_capture() ? "queued" : "busy");
 		} else if (strcmp(cmd, "capture-result") == 0) {
-			char name[BMADAM_CAPTURE_FILENAME_MAX];
-			enum bmadam_capture_result r =
-				bmadam_screen_capture_result(name, strstr(line + n, "timeout") != NULL);
+			char name[BMMAINFRAME_CAPTURE_FILENAME_MAX];
+			enum bmmainframe_capture_result r =
+				bmmainframe_screen_capture_result(name, strstr(line + n, "timeout") != NULL);
 			fprintf(stderr, "[sim] screen capture result: %s\n",
-			        r == BMADAM_CAPTURE_SAVED ? name
-			        : r == BMADAM_CAPTURE_FAILED ? "failed"
-			        : r == BMADAM_CAPTURE_TIMED_OUT ? "timed out" : "pending");
+			        r == BMMAINFRAME_CAPTURE_SAVED ? name
+			        : r == BMMAINFRAME_CAPTURE_FAILED ? "failed"
+			        : r == BMMAINFRAME_CAPTURE_TIMED_OUT ? "timed out" : "pending");
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "
@@ -833,7 +926,7 @@ void host_power_off(void)
 
 int host_network_address(char *address, unsigned size)
 {
-	const char *ip = getenv("BMADAM_IP");
+	const char *ip = getenv("BMMAINFRAME_IP");
 	if (ip == NULL || frame < 100)
 		return 0;
 	snprintf(address, size, "%s", ip);
@@ -957,12 +1050,12 @@ int host_tcp_accept(void)
 	struct pollfd p;
 	if (sim_listen_fd < 0 || frame < 100)   /* the network comes up first */
 		return -1;
-	/* The far end (FujiNet-PC) runs in real time, and the simulator's
-	   own clock runs ahead of it: give it 5 ms of real time a frame
-	   (adamcore asks on every scanline). */
+	/* The far end (a 3270 program) runs in real time, and the simulator's
+	   own clock runs ahead of it: with BMMAINFRAME_SIM_NET it is given
+	   5 ms of real time a frame. */
 	{
 		static long asked;
-		int wait = !live && asked != frame;
+		int wait = !live && asked != frame && getenv("BMMAINFRAME_SIM_NET") != NULL;
 		asked = frame;
 		p.fd = sim_listen_fd;
 		p.events = POLLIN;
@@ -974,7 +1067,7 @@ int host_tcp_accept(void)
 		return -1;
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
 	{
-		/* AdamNet's packets are small: each goes at once. */
+		/* A terminal's answers are small: each goes at once. */
 		int one = 1;
 		setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 	}
@@ -989,7 +1082,7 @@ int host_tcp_accept(void)
 }
 
 /* In real time, even when the simulator's own runs ahead: the far end
-   (FujiNet-PC) does. */
+   (a 3270 program) does. */
 int host_tcp_wait(int connection, unsigned ms)
 {
 	struct pollfd p;
@@ -1031,7 +1124,7 @@ void host_network_status(char *text, unsigned size)
 		snprintf(text, size, "Off");
 }
 
-/* The network clock, from BMA800XL's simulator: with BMADAM_IP, the first
+/* The network clock, from BMA800XL's simulator: with BMMAINFRAME_IP, the first
    sync has failed, and one asked for works after a second. */
 static double clock_requested = -1, clock_set = -1;
 
@@ -1040,7 +1133,7 @@ enum host_clock_state host_clock_status(int *minute, unsigned *retry)
 	double t = host_time();
 	*minute = -1;
 	*retry = 0;
-	if (getenv("BMADAM_IP") == NULL)
+	if (getenv("BMMAINFRAME_IP") == NULL)
 		return HOST_CLOCK_OFF;
 	if (clock_requested >= 0 && t >= clock_requested + 1 && clock_set < 0)
 		clock_set = clock_requested + 1;
@@ -1059,7 +1152,7 @@ void host_clock_sync(void)
 	fprintf(stderr, "[sim] clock sync asked for\n");
 }
 
-/* BMADAM_WIFI=1 pretends Wi-Fi is running, with a few networks around. */
+/* BMMAINFRAME_WIFI=1 pretends Wi-Fi is running, with a few networks around. */
 int host_wifi_scan(struct host_wifi_ap *aps, int max)
 {
 	static const struct host_wifi_ap found[] = {
@@ -1069,7 +1162,7 @@ int host_wifi_scan(struct host_wifi_ap *aps, int max)
 		{"AppleNet", -60, 0},
 	};
 	int i, n = (int) (sizeof(found) / sizeof(found[0]));
-	if (getenv("BMADAM_WIFI") == NULL)
+	if (getenv("BMMAINFRAME_WIFI") == NULL)
 		return -1;
 	for (i = 0; i < n && i < max; i++)
 		aps[i] = found[i];
@@ -1118,7 +1211,7 @@ int host_set_log_destination(int destination)
 	return 1;
 }
 
-extern void bmadam_main(void);
+extern void bmmainframe_main(void);
 
 /* For live.c */
 void sim_push_key(int usage, int pressed)
@@ -1147,22 +1240,23 @@ extern void update_boot_check(void);   /* src/update/update.h */
 
 int main(void)
 {
-	const char *r = getenv("BMADAM_LIVE");
+	const char *r = getenv("BMMAINFRAME_LIVE");
 	if (r) {
 		live = 1;
 		if (!live_init(atoi(r)))
 			return 1;
 	}
-	r = getenv("BMADAM_REFRESH");
+	r = getenv("BMMAINFRAME_REFRESH");
 	if (r)
 		refresh = atof(r);
-	r = getenv("BMADAM_SIM_CONNECT_FRAMES");
+	r = getenv("BMMAINFRAME_SIM_CONNECT_FRAMES");
 	if (r)
 		connect_frames = atol(r);
-	r = getenv("BMADAM_REFRESH_LATER");
+	r = getenv("BMMAINFRAME_REFRESH_LATER");
 	if (r)
 		refresh_later = atof(r);
+	load_options();
 	update_boot_check();
-	bmadam_main();
+	bmmainframe_main();
 	return 0;
 }

@@ -17,12 +17,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMAmiga and BMAdam from BMA800XL's src/update/update_host.c,
+// Modified for BMAmiga and BMMainframe from BMA800XL's src/update/update_host.c,
 // itself from BMC64's: the view is drawn on the on-screen display's 640x480 area, in the
 // menu's font and colours (src/port/osd.c), and keys, gamepads and GPIO
 // joysticks come from src/host.h.
 //
-// The updater's only connection to the rest of BMAdam (see update_host.h).
+// The updater's only connection to the rest of BMMainframe (see update_host.h).
 //
 
 #include <stdarg.h>
@@ -31,13 +31,13 @@
 #include <string.h>
 
 #include "../host.h"
-#include "../port/bmadam.h"
+#include "../port/bmmainframe.h"
 #include "update_host.h"
 
-#include "../port/font_adam.h"
+#include "../port/font_osd.h"
 
-#ifndef BMADAM_VERSION
-#define BMADAM_VERSION "dev"
+#ifndef BMMAINFRAME_VERSION
+#define BMMAINFRAME_VERSION "dev"
 #endif
 
 // The view's 8x8 pixel characters are drawn 16x20, as the menus' are.
@@ -54,7 +54,7 @@
 #define COL_DIM 0x29f1
 #define COL_NOTE 0xa000
 
-const char *uh_version(void) { return BMADAM_VERSION; }
+const char *uh_version(void) { return BMMAINFRAME_VERSION; }
 
 const char *uh_board_kernel(void) {
   // The kernel each board's config.txt section boots (see make_all.sh).
@@ -134,7 +134,7 @@ static unsigned joy_state(void) {
 
 void uh_take_screen(int active) {
   memset(repeat, 0, sizeof(repeat));
-  bmadam_updating(active);
+  bmmainframe_updating(active);
   if (!active) {
     return;
   }
@@ -180,7 +180,7 @@ int uh_read_key(int *key, int *pressed) {
       return 1;
     case USAGE_POWER: // a Pi 500's power key: Shut Down, as during play
       if (*pressed) {
-        bmadam_request_power(1);
+        bmmainframe_request_power(1);
       }
       break;
     default:
@@ -226,7 +226,7 @@ static uint16_t *screen;
 static int screen_pitch;
 
 int uh_begin_frame(int *left, int *top) {
-  screen = bmadam_framebuffer(&screen_pitch);
+  screen = bmmainframe_framebuffer(&screen_pitch);
   if (screen == NULL) {
     return 0;
   }
@@ -294,7 +294,7 @@ void uh_colors(struct uh_colors *c) {
 
 void uh_poll(void) {
   // The web UI's requests (a reboot too), and Circle's tasks between frames.
-  bmadam_idle();
+  bmmainframe_idle();
   host_sleep_us(1000);
 }
 
