@@ -545,9 +545,19 @@ if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
         mkdir -p "$OUT/$1/mainframe" "$OUT/$1/jobs" "$OUT/$1/discard"
         ln -sfn "$(cd "$BMMAINFRAME_SYSTEM" && pwd)" "$OUT/$1/mainframe/mvs"
         cp "$HERE/test.jcl" "$HERE/tape.jcl" "$OUT/$1/jobs/"
+        # A long listing with skips to new pages: JES2 prints it in chains
+        # whose first command can be a skip.
+        {
+            printf '%s\n' "//BMMFPAGE JOB (1),'BMMAINFRAME',CLASS=A,MSGCLASS=A" \
+                "//PRINT   EXEC PGM=IEBPTPCH" "//SYSPRINT DD SYSOUT=*" \
+                "//SYSUT2   DD SYSOUT=*" "//SYSIN    DD *" " PRINT MAXFLDS=1" \
+                " RECORD FIELD=(80)" "/*" "//SYSUT1   DD *"
+            seq -f "PAGED LINE %05g" 1 1200
+            printf '%s\n' "/*" "//"
+        } > "$OUT/$1/jobs/paged.jcl"
         BMMAINFRAME_DISCARD=$OUT/$1/discard BMMAINFRAME_SIM_DATE=1798277777 run "$1" 60 "$2" "$3"
     }
-    mvs mvsjob "tn3270=0" "${boot}+5 run ./jobs/test.jcl\\n+5 wait HASP395 BMMFTEST\\n+400 text\\n+5 quit\\n" &
+    mvs mvsjob "tn3270=0" "${boot}+5 run ./jobs/test.jcl\\n+5 wait HASP395 BMMFTEST\\n+400 text\\n+5 run ./jobs/paged.jcl\\n+5 wait HASP250 BMMFPAGE\\n+5 quit\\n" &
     # Tapes, the 3211 (this system's second printer), and shutting down from
     # the menu, which ends with the Pi off.
     mvs mvstape "tn3270=0" "${boot}+5 tape 100 tape.het 1 BMMF01\\n+60 type \$p prt1\\\\n\\n+60 type \$t prt2,q=a\\\\n\\n+60 run ./jobs/tape.jcl\\n+5 wait HASP395 BMMFTAPE\\n+300 shutdown off\\n+3000 text\\n+1 quit\\n" &
@@ -586,6 +596,11 @@ if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
         pass "mvsjob: and prints"
     else
         fail mvsjob "its output isn't on a printer (out/mvsjob/discard)"
+    fi
+    if [ "$(grep -aho "PAGED LINE [0-9]*" "$OUT"/mvsjob/discard/prt* | cksum)" = "$(seq -f "PAGED LINE %05g" 1 1200 | cksum)" ]; then
+        pass "mvsjob: a long listing has every line once, in order"
+    else
+        fail mvsjob "lines of a long listing are missing or repeated (out/mvsjob/discard)"
     fi
     tape_job mvstape
     check_log mvstape "Off tape drive 100" "the system unloads the tape"

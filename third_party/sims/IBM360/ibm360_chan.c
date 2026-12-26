@@ -783,10 +783,23 @@ chan_chained(uint16 addr) {
  */
 void
 store_csw(struct _chanctl *chan) {
+    uint16      status = chan->chan_status;
+
     M[0x40 >> 2] = ((uint32)(chan->ccw_key) << 24) | chan->caw;
-    M[0x44 >> 2] = (((uint32)chan->ccw_count)) | ((uint32)chan->chan_status<<16);
+
+    /*
+     * A program controlled interruption of a chain that goes on: an
+     * immediate command's channel end is not the end of the chain, and the
+     * program must not see it. If the chain is over, its end is stored
+     * with the interruption, once.
+     */
+    if ((status & STATUS_PCI) != 0 &&
+        ((chan->ccw_flags & (FLAG_CC|FLAG_CD)) != 0 || chan->chain_flg != 0 ||
+         (status & STATUS_DEND) == 0))
+        status &= ~(STATUS_CEND|STATUS_DEND);
+    M[0x44 >> 2] = (((uint32)chan->ccw_count)) | ((uint32)status<<16);
     key[0] |= 0x6;
-    if (chan->chan_status & STATUS_PCI) {
+    if ((status & STATUS_PCI) != 0 && (status & STATUS_DEND) == 0) {
         chan->chan_status &= ~STATUS_PCI;
         sim_debug(DEBUG_CMD, &cpu_dev, "Clr PCI %02x store\n", chan->daddr);
     } else {

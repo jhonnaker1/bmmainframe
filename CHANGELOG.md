@@ -30,7 +30,9 @@ from BMAdam's kernel, network, web UI and updater.
   was between two of them. Empty card readers with Hercules's `eof`, and
   programs' commands for Hercules (DIAGNOSE 8). 3211 printers. A 3380's or
   3390's file mask with its authorization bit was refused, and a device with an
-  address ending in 80 didn't go on after the first of a chain of commands
+  address ending in 80 didn't go on after the first of a chain of commands. An
+  interruption the program asked for (PCI) in a chain that began with a skip or a
+  space told of the chain's end, so JES2 printed parts of long listings twice
 
 Tested on a Raspberry Pi 5 and a Pi 4: TK5's start, its console, TSO, and shutting
 down from the menu, with development versions of the same day. The typewriter, 1442

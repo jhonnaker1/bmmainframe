@@ -17,7 +17,33 @@
  }
  
  /*
-@@ -816,8 +826,12 @@
+@@ -773,10 +783,23 @@
+  */
+ void
+ store_csw(struct _chanctl *chan) {
++    uint16      status = chan->chan_status;
++
+     M[0x40 >> 2] = ((uint32)(chan->ccw_key) << 24) | chan->caw;
+-    M[0x44 >> 2] = (((uint32)chan->ccw_count)) | ((uint32)chan->chan_status<<16);
++
++    /*
++     * A program controlled interruption of a chain that goes on: an
++     * immediate command's channel end is not the end of the chain, and the
++     * program must not see it. If the chain is over, its end is stored
++     * with the interruption, once.
++     */
++    if ((status & STATUS_PCI) != 0 &&
++        ((chan->ccw_flags & (FLAG_CC|FLAG_CD)) != 0 || chan->chain_flg != 0 ||
++         (status & STATUS_DEND) == 0))
++        status &= ~(STATUS_CEND|STATUS_DEND);
++    M[0x44 >> 2] = (((uint32)chan->ccw_count)) | ((uint32)status<<16);
+     key[0] |= 0x6;
+-    if (chan->chan_status & STATUS_PCI) {
++    if ((status & STATUS_PCI) != 0 && (status & STATUS_DEND) == 0) {
+         chan->chan_status &= ~STATUS_PCI;
+         sim_debug(DEBUG_CMD, &cpu_dev, "Clr PCI %02x store\n", chan->daddr);
+     } else {
+@@ -816,8 +839,12 @@
      sim_debug(DEBUG_CMD, &cpu_dev, "SIO %03x %03x %02x %x %x\n", addr, chan->daddr,
                chan->ccw_cmd, chan->ccw_flags, chan->chan_status);
  
@@ -32,7 +58,7 @@
          store_csw(chan);
          return 1;
      }
-@@ -1255,7 +1269,7 @@
+@@ -1255,7 +1282,7 @@
                     nchan = 32;
               }
           } else if ((uptr->flags & UNIT_M_CTYPE) == UNIT_MUX) {
@@ -41,7 +67,7 @@
           }
           /* Scan all subchannels on this channel */
           for (j = 0; j < nchan; j++) {
-@@ -1381,6 +1395,20 @@
+@@ -1381,6 +1408,20 @@
      return SCPE_OK;
  }
  
