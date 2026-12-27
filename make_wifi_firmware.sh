@@ -95,12 +95,13 @@ then
     download_dir=$(mktemp -d "$FIRMWARE_CACHE_DIR/.downloading.XXXXXX")
     trap 'rm -rf "$download_dir"' EXIT
     echo "Downloading the Wi-Fi firmware ($firmware_revision)"
-    # Circle's Makefile uses wget, which macOS doesn't have: a stand-in
-    # passes its "wget -q -O FILE URL" to curl.
-    if ! command -v wget >/dev/null 2>&1
-    then
-        wget_dir=$(mktemp -d "$FIRMWARE_CACHE_DIR/.wget.XXXXXX")
-        cat > "$wget_dir/wget" <<'WGET'
+    # Circle's Makefile uses wget, which macOS doesn't have, and which gives
+    # up at once when GitHub refuses a file, as it does now and then to its
+    # own build machines: a stand-in passes "wget -q -O FILE URL" to curl,
+    # which tries again.
+    wget_dir=$(mktemp -d "$FIRMWARE_CACHE_DIR/.wget.XXXXXX")
+    trap 'rm -rf "$download_dir" "$wget_dir"' EXIT
+    cat > "$wget_dir/wget" <<'WGET'
 #!/bin/sh
 # Stand-in for wget (see make_wifi_firmware.sh): wget -q -O FILE URL
 out=
@@ -111,18 +112,16 @@ do
     esac
     shift
 done
-exec curl --fail --silent --show-error --location --retry 3 -o "$out" "$1"
+exec curl --fail --silent --show-error --location --retry 6 --retry-all-errors -o "$out" "$1"
 WGET
-        chmod +x "$wget_dir/wget"
-        PATH="$wget_dir:$PATH"
-        trap 'rm -rf "$download_dir" "$wget_dir"' EXIT
-    fi
+    chmod +x "$wget_dir/wget"
+    PATH="$wget_dir:$PATH"
     make -s -C "$download_dir" -f "$WLAN_FIRMWARE_DIR/Makefile" \
         FIRMWARE="$firmware_revision" firmware
     mkdir -p "$(dirname "$firmware_cache_dir")"
     rm -rf "$firmware_cache_dir"
     mv "$download_dir" "$firmware_cache_dir"
-    rm -rf "${wget_dir:-}"
+    rm -rf "$wget_dir"
     trap - EXIT
 fi
 
@@ -141,7 +140,7 @@ then
     mkdir -p "$license_cache_dir"
     if [ ! -s "$copyright_cache_file" ]
     then
-        curl -fsSL --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" \
+        curl -fsSL --retry 6 --retry-all-errors --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" \
             "$FIRMWARE_LICENSE_URL_BASE/$firmware_revision/debian/copyright" \
             -o "$copyright_cache_file"
     fi

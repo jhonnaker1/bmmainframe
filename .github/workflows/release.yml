@@ -78,6 +78,12 @@ jobs:
           path: ~/.cache/bmmainframe/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
+      - name: Cache Wi-Fi firmware
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/bmmainframe/wlan-firmware
+          key: wlan-firmware-${{ hashFiles('third_party/circle-stdlib/libs/circle/addon/wlan/firmware/Makefile') }}
+
       - name: Build ${{ matrix.board }}
         run: ./build_sdcard.sh ${{ matrix.board }} --skip-tests
 
