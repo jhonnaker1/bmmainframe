@@ -422,9 +422,11 @@ struct TcpConnection {
   CSocket *socket;  // 0 when the slot is free
   u8 buffer[FRAME_BUFFER_SIZE];
   unsigned pos, length;
+  bool ended;  // the far end closed it in good order
 };
 
-const int kMaxTcpConnections = 4;
+// The terminals' (4), and those of the mainframe's programs (32).
+const int kMaxTcpConnections = 36;
 TcpConnection s_tcp[kMaxTcpConnections];
 
 TcpConnection *TcpSlot(int connection) {
@@ -446,6 +448,12 @@ extern "C" int host_tcp_connect(const char *host, const char *port) {
   if (!dns.Resolve(host, &address)) {
     return -2;
   }
+  // There is no way to our own address through the network.
+  u8 bytes[4];
+  address.CopyTo(bytes);
+  if (bytes[0] == 127 || address == *s_net->GetConfig()->GetIPAddress()) {
+    return -1;
+  }
   int number = atoi(port);
   if (number <= 0 || number > 65535) {
     return -2;
@@ -465,6 +473,7 @@ extern "C" int host_tcp_connect(const char *host, const char *port) {
   CSocket *socket = new CSocket(s_net, IPPROTO_TCP);
   s_tcp[connection].socket = socket;
   s_tcp[connection].pos = s_tcp[connection].length = 0;
+  s_tcp[connection].ended = false;
   if (socket->Connect(address, (u16)number) < 0) {
     s_tcp[connection].socket = 0;
     delete socket;
@@ -481,6 +490,8 @@ extern "C" int host_tcp_recv(int connection, void *buffer, unsigned size) {
   if (c->pos >= c->length) {
     int got = c->socket->Receive(c->buffer, sizeof c->buffer, MSG_DONTWAIT);
     if (got < 0) {
+      // Still connected this way: only the far end has closed it.
+      c->ended = c->socket->GetStatus().bConnected;
       return -1;
     }
     c->pos = 0;
@@ -501,6 +512,11 @@ extern "C" int host_tcp_send(int connection, const void *buffer, unsigned size) 
     return -1;
   }
   if (size == 0) {
+    return 0;
+  }
+  // Circle queues what it is given without a limit.
+  CSocket::TStatus status = c->socket->GetStatus();
+  if (status.bConnected && !status.bTxReady) {
     return 0;
   }
   int sent = c->socket->Send(buffer, size, MSG_DONTWAIT);
@@ -606,6 +622,96 @@ extern "C" int host_tcp_accept(void) {
     }
   }
   return -1;  // all taken: it waits
+}
+
+//
+// Ports the mainframe's programs listen on (src/port/tcpip.c). CSocket's
+// Accept() waits, so it is only called when a connection is there.
+//
+
+namespace {
+const int kMaxPorts = 24;
+const unsigned kPortBacklog = 6;
+CSocket *s_ports[kMaxPorts];
+}  // namespace
+
+extern "C" int host_tcp_open_port(int port) {
+  if (s_net == 0 || !s_net->IsRunning()) {
+    return -1;
+  }
+  if (port <= 0 || port > 65535) {
+    return -2;
+  }
+  for (int i = 0; i < kMaxPorts; i++) {
+    if (s_ports[i] == 0) {
+      CSocket *socket = new CSocket(s_net, IPPROTO_TCP);
+      if (socket->Bind((u16)port) < 0 || socket->Listen(kPortBacklog) < 0) {
+        delete socket;
+        return -2;
+      }
+      s_ports[i] = socket;
+      return i;
+    }
+  }
+  return -2;
+}
+
+extern "C" int host_tcp_port_accept(int listener, uint32_t *address, int *port) {
+  if (listener < 0 || listener >= kMaxPorts || s_ports[listener] == 0 ||
+      !s_ports[listener]->GetStatus().bRxReady) {
+    return -1;
+  }
+  for (int i = 0; i < kMaxTcpConnections; i++) {
+    if (s_tcp[i].socket == 0) {
+      CIPAddress ip;
+      u16 client_port = 0;
+      CSocket *socket = s_ports[listener]->Accept(&ip, &client_port);
+      if (socket == 0) {
+        return -1;
+      }
+      u8 bytes[4];
+      ip.CopyTo(bytes);
+      *address = (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 |
+                 (uint32_t)bytes[2] << 8 | bytes[3];
+      *port = client_port;
+      s_tcp[i].socket = socket;
+      s_tcp[i].pos = s_tcp[i].length = 0;
+      s_tcp[i].ended = false;
+      return i;
+    }
+  }
+  return -1;  // all taken: it waits
+}
+
+extern "C" void host_tcp_close_port(int listener) {
+  if (listener >= 0 && listener < kMaxPorts) {
+    CSocket *socket = s_ports[listener];
+    s_ports[listener] = 0;
+    delete socket;
+  }
+}
+
+extern "C" int host_tcp_ended(int connection) {
+  TcpConnection *c = TcpSlot(connection);
+  return c != 0 && c->ended;
+}
+
+extern "C" int host_webui_busy(void) { return WebUiBusy() ? 1 : 0; }
+
+extern "C" int host_tcp_resolve(const char *name, uint32_t *address) {
+  if (s_net == 0 || !s_net->IsRunning()) {
+    return 0;
+  }
+  CIPAddress ip;
+  CDNSClient dns(s_net);
+  if (!dns.Resolve(name, &ip)) {
+    return 0;
+  }
+  u8 bytes[4];
+  ip.CopyTo(bytes);
+  *address = (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 |
+             (uint32_t)bytes[2] << 8 | bytes[3];
+  return 1;
 }
 
 extern "C" int host_tcp_wait(int connection, unsigned ms) {

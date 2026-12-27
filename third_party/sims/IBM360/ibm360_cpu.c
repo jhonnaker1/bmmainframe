@@ -767,6 +767,15 @@ int  ReadHalf(uint32 addr, uint32 *data);
 /* In the port: does a command for Hercules's console */
 void sim_command(const char *text, char *answer, unsigned size);
 
+/* In the port: Hercules's TCP/IP for programs (tcpip.h) */
+#define OP_TCPIP    0x75
+#define TCPIP_DATA  32768
+int      sim_tcpip_on(void);
+int      sim_tcpip_wants(const uint32 *regs);
+int      sim_tcpip_request(uint32 *regs, uint32 space, uint32 task, const uint8 *data, unsigned n);
+unsigned sim_tcpip_answer(const uint32 *regs, const uint8 **data);
+void     sim_tcpip_done(uint32 *regs);
+
 /* A halfword of an instruction: the address is even */
 static __inline__ int
 FetchHalf(uint32 addr, uint32 *data)
@@ -1518,7 +1527,7 @@ opr:
         }
 
         /* Check if floating point */
-        if ((op & 0xA0) == 0x20) {
+        if ((op & 0xA0) == 0x20 && op != OP_TCPIP) {
             if ((cpu_unit[0].flags & FEAT_FLOAT) == 0) {
                 storepsw(OPPSW, IRC_OPR);
                 goto supress;
@@ -1879,6 +1888,48 @@ opr:
                 } else
                     storepsw(OMPSW, reg);
                 break;
+
+        case OP_TCPIP: {
+                /* Hercules: a program's call to the network, in two halves. A
+                   page that isn't there changes nothing: all is done again */
+                static uint8 data[TCPIP_DATA];
+                const uint8  *answer = NULL;
+                uint32       count, n;
+                if (!Q370 || !sim_tcpip_on()) {
+                    storepsw(OPPSW, IRC_OPR);
+                    goto supress;
+                }
+                if (regs[3] == 0) {
+                    int wants = sim_tcpip_wants(regs);
+                    if (wants < 0) {              /* Not yet: again */
+                        PC = iPC;
+                        break;
+                    }
+                    count = (uint32)wants;
+                    for (n = 0; n < count; n++) {
+                        if (ReadByte(addr1 + n, &src1))
+                            goto supress;
+                        data[n] = (uint8)src1;
+                    }
+                    if (!sim_tcpip_request(regs, M[0x224 >> 2], M[0x21C >> 2], data, count)) {
+                        PC = iPC;
+                        break;
+                    }
+                } else {
+                    count = sim_tcpip_answer(regs, &answer);
+                    for (n = 0; n < count; n++) {
+                        if (WriteByte(addr1 + n, answer[n]))
+                            goto supress;
+                    }
+                    sim_tcpip_done(regs);
+                }
+                /* As Hercules does, past the bytes */
+                n = B1(ops[1]);
+                if (n != 0)
+                    regs[n] += count;
+                per_mod |= 0xc013 | (n != 0 ? 1 << n : 0);
+                break;
+                }
 
         case OP_LPR:
                 if ((dest & MSIGN) == 0)

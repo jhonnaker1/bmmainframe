@@ -780,6 +780,10 @@ private:
 
 // Waits for a request on any of s_connections and answers it; closes the
 // connections the browser has closed or that have been idle too long.
+// Whether a request is being answered, and when the last one was.
+boolean s_answering = FALSE;
+u64 s_last_answer = 0;
+
 class CWebUiTask : public CTask {
 public:
   CWebUiTask(void) : CTask(WEBUI_TASK_STACK) { SetName("webui"); }
@@ -802,7 +806,10 @@ public:
         u16 port = c.port;
         RemoveConnection(i);
         if (n > 0) {
+          s_answering = TRUE;
           HandleConnection(socket, ip, port, s_first, (unsigned) n);
+          s_answering = FALSE;
+          s_last_answer = CTimer::GetClockTicks64();
           answered = TRUE;
         }
         delete socket;
@@ -837,8 +844,16 @@ void WebUiStart(CNetSubSystem *network, const char *pin) {
   new CWebUiTask();
 }
 
+bool WebUiBusy(void) {
+  // The end of an answer is still on its way after its socket is closed.
+  return s_answering ||
+         (s_last_answer != 0 &&
+          CTimer::GetClockTicks64() - s_last_answer < 3 * CLOCKHZ);
+}
+
 #else  // no Circle networking on this machine build
 
 void WebUiStart(CNetSubSystem *, const char *) {}
+bool WebUiBusy(void) { return false; }
 
 #endif

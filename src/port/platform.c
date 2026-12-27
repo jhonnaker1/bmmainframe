@@ -42,11 +42,13 @@
 #include "screen_capture.h"
 #include "shutdown.h"
 #include "simh.h"
+#include "tcpip.h"
 #include "terminals.h"
 #include "../update/update.h"
 #include "web_devices.h"
 
 #define SLICE (1.0 / 60.0)
+#define NETWORK_SLICE (SLICE / 5)
 
 /* ---- Settings ---------------------------------------------------------------- */
 
@@ -336,6 +338,8 @@ static int start_machine(void)
 	terminals_start(host_option_int("screen_terminals", LOCAL_TERMINALS));
 	if (bmmainframe_setting_on("tn3270", TRUE))
 		terminals_listen(host_option_int("tn3270_port", 3270));
+	tcpip_allow(bmmainframe_setting_on("tcpip", TRUE), bmmainframe_setting_on("webui", TRUE) ? 80 : 0,
+	            bmmainframe_setting_on("tn3270", TRUE) ? host_option_int("tn3270_port", 3270) : 0);
 	publish_devices();
 	bmmainframe_screen_copy(TRUE);
 	if (bmmainframe_setting_on("autoipl", TRUE)) {
@@ -822,6 +826,32 @@ void bmmainframe_updating(int on)
 
 static double last_sync_time;
 
+/*
+ * Runs the mainframe for SECONDS, and passes on what comes and goes over the
+ * network. On the Pi the network's tasks run on this core, when it sleeps or
+ * with a new picture: with the CPU busy and the same picture they wouldn't at
+ * all. So they get a turn every few milliseconds, a longer one while somebody
+ * is connected.
+ */
+static enum mf_state run_mainframe(double seconds)
+{
+	double end = host_time() + seconds;
+	enum mf_state state;
+	for (;;) {
+		double now = host_time(), until = end;
+		int connected = terminals_remote() + tcpip_connections() > 0
+			|| host_webui_busy();
+		if (until > now + NETWORK_SLICE)
+			until = now + NETWORK_SLICE;
+		state = mf_run(until);
+		terminals_network();
+		tcpip_network();
+		host_run_tasks(connected ? 200 : 50);
+		if (state != MF_RUNNING || until >= end || host_time() >= end)
+			return state;
+	}
+}
+
 void bmmainframe_idle(void)
 {
 	double now = host_time();
@@ -834,8 +864,7 @@ void bmmainframe_idle(void)
 	}
 	/* The mainframe runs on behind a menu; most of a frame, so that the menu
 	   still answers at once. */
-	mf_run(now + SLICE * 0.75);
-	terminals_network();
+	run_mainframe(SLICE * 0.75);
 	check_tapes();
 	check_shutdown();
 	bmmainframe_feed_sound();
@@ -968,12 +997,11 @@ void bmmainframe_main(void)
 		}
 
 		check_ipl();
-		if (mf_run(now + SLICE) != MF_RUNNING) {
+		if (run_mainframe(SLICE) != MF_RUNNING) {
 			/* The terminals can still be typed on. */
 			simh_run_devices(200);
 			host_video_present(TRUE);
 		}
-		terminals_network();
 		check_tapes();
 		check_shutdown();
 		check_alarms();

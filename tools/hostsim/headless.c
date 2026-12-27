@@ -42,6 +42,14 @@ int host_tcp_accept(void) { return -1; }
 int host_tcp_recv(int c, void *b, unsigned n) { (void) c; (void) b; (void) n; return -1; }
 int host_tcp_send(int c, const void *b, unsigned n) { (void) c; (void) b; (void) n; return -1; }
 void host_tcp_close(int c) { (void) c; }
+int host_tcp_connect(const char *h, const char *p) { (void) h; (void) p; return -1; }
+int host_tcp_ended(int c) { (void) c; return 0; }
+int host_tcp_open_port(int port) { (void) port; return -1; }
+int host_tcp_port_accept(int l, uint32_t *a, int *p) { (void) l; (void) a; (void) p; return -1; }
+void host_tcp_close_port(int l) { (void) l; }
+int host_tcp_resolve(const char *n, uint32_t *a) { (void) n; (void) a; return 0; }
+int host_run_in_background(void (*fn)(void *arg), void *arg) { (void) fn; (void) arg; return 0; }
+int host_network_address(char *a, unsigned n) { (void) a; (void) n; return 0; }
 
 static int shown;
 

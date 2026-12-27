@@ -35,6 +35,7 @@
 #include "newdisk.h"
 #include "simh.h"
 #include "tape.h"
+#include "tcpip.h"
 
 extern uint8 cdr_empty_eof[];   /* ibm360_cdr.c */
 
@@ -540,6 +541,7 @@ int mf_ipl(unsigned address)
 			mf_save();
 			if (cpu_dev.reset(&cpu_dev) != SCPE_OK)
 				return -1;
+			tcpip_reset();
 			memset(M, 0, cpu_unit[0].capac);
 			if (d->boot((int32) (units[i] - d->units), d) != SCPE_OK)
 				return -1;

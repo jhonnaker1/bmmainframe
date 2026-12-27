@@ -32,10 +32,10 @@ OBJS := $(MAINFRAME_OBJS) \
         $(addprefix $(OUT)/update/,$(UPDATE_SRCS:.c=.o) sd_fs_posix.o sd_fs_file.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
-all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test $(OUT)/cckd_test
+all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test $(OUT)/cckd_test $(OUT)/tcpip_test
 
 # The mainframe and its terminals alone, by a script (see headless.c).
-$(OUT)/headless: $(OUT)/headless.o $(MAINFRAME_OBJS) $(OUT)/port/term3270.o $(OUT)/port/terminals.o \
+$(OUT)/headless: $(OUT)/headless.o $(MAINFRAME_OBJS) $(OUT)/port/term3270.o $(OUT)/port/terminals.o $(OUT)/port/tcpip.o \
                  $(OUT)/port/tapefile.o $(OUT)/port/diskcache.o $(OUT)/port/newdisk.o \
                  $(OUT)/port/cckd.o $(OUT)/port/bunzip2.o \
                  $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o))
@@ -54,6 +54,10 @@ $(OUT)/diskcache_test: diskcache_test.c $(OUT)/port/diskcache.o $(PORT_HEADERS)
 $(OUT)/cckd_test: cckd_test.c $(ROOT)/src/port/cckd.c $(OUT)/port/bunzip2.o \
                   $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) $(PORT_HEADERS)
 	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -I $(ZLIB) -o $@ cckd_test.c $(filter %.o,$^)
+
+# The programs' TCP/IP alone (see tcpip_test.c).
+$(OUT)/tcpip_test: tcpip_test.c $(OUT)/port/tcpip.o $(PORT_HEADERS)
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -o $@ $(filter %.c %.o,$^)
 
 $(OUT)/headless.o: headless.c $(PORT_HEADERS)
 	@mkdir -p $(dir $@)

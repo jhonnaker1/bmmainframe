@@ -213,6 +213,7 @@ release), and boot.
 | `src/port/mainframe.c`       | The configuration, devices and operator's panel |
 | `src/port/simh.c`            | What the simulator needs of SIMH: events, clock, files, lines |
 | `src/port/term3270.c`, `terminals.c` | A 3270 terminal; those on the screen and on the network |
+| `src/port/tcpip.c`           | TCP/IP for the mainframe's programs (Hercules's instruction X'75') |
 | `src/port/screen.c`, `font_3270.h` | The terminal's picture and its font (`tools/make_font3270.py`) |
 | `src/port/audio.c`           | The terminal's alarm                        |
 | `src/port/input.c`           | The keyboard as a 3270's                    |

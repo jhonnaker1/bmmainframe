@@ -10,6 +10,8 @@ BMMainframe incorporates the IBM System/360 and System/370 simulator by Richard 
 
 BMMainframe reads configuration files and disk images in the forms the [Hercules](https://github.com/SDL-Hercules-390/hyperion) emulator uses. No Hercules code is used.
 
+The instruction by which the mainframe's programs use TCP/IP ([`src/port/tcpip.c`](../src/port/tcpip.c)) is Hercules's too. It is written from what the programs that call it expect: the C libraries [crent370](https://github.com/mvslovers/crent370) and [libc370](https://github.com/mvslovers/libc370) of TK5's servers, under the BSD 2-clause licence. No code of theirs is used.
+
 ## x3270
 
 The terminal's font is the `3270gt16` font of [x3270](https://x3270.bgp.nu) by Paul Mattes and others, under its BSD licence, in [`third_party/x3270`](../third_party/x3270). Its notice is in [`sdcard/licenses/x3270.txt`](../sdcard/licenses/x3270.txt). The terminal itself ([`src/port/term3270.c`](../src/port/term3270.c)) is BMMainframe's, written from IBM's 3270 data stream documentation.

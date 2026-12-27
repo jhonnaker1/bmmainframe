@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 – not released yet
+
+- TCP/IP for the mainframe's programs, by the instruction Hercules has for it: TK5's web
+  server (port 8080) and FTP server (port 2121) work. They start with TK5, for everyone on
+  the network: see [INSTALLING_TK5.md](docs/INSTALLING_TK5.md#the-web-and-ftp-servers).
+  *Network*, *TCP/IP for Programs* switches it off
+- The network keeps working while the processor is busy. It got no time then, unless the
+  picture changed: setting up a remote terminal could take 27 seconds, and requests to the
+  web UI and downloads crawled or broke off
+- Connections are no longer reset now and then as they are opened, when the Raspberry Pi
+  was slow to answer
+
 ## 0.2.0 – 2026-12-27
 
 - Compressed disk images (CCKD) are read and written as they are: TK5 needs 0.3 GB on

@@ -280,12 +280,16 @@ t_stat sim_process_event(void)
 	return time_now() >= slice_end ? STOP_SLICE : SCPE_OK;
 }
 
-/* Is a device doing something, other than looking for terminals? */
+static int waits_for_terminal(const UNIT *u);
+
+/* Is a device doing something, other than looking for terminals or waiting
+   for what one sends? The network's tasks, which bring that on the Pi, run
+   mostly while the CPU is idle. */
 static int devices_busy(void)
 {
 	const UNIT *q;
 	for (q = queue; q != NULL; q = q->next)
-		if ((q->flags & UNIT_IDLE) == 0)
+		if ((q->flags & UNIT_IDLE) == 0 && !waits_for_terminal(q))
 			return TRUE;
 	return FALSE;
 }
@@ -1130,6 +1134,7 @@ t_stat sim_card_attach_help(FILE *f, DEVICE *d, UNIT *u, int32 fl, const char *p
 
 extern TMXR scom_desc;
 extern TMLN scom_ldsc[];
+extern UNIT scoml_unit[];
 
 #define LINE_BUFFER 8192       /* a screen read back, and room to spare */
 
@@ -1168,6 +1173,16 @@ int simh_line_connected(int line)
 static unsigned waiting(const struct line *l)
 {
 	return l->head - l->tail;
+}
+
+/* Is this a terminal (scoml_srv()) that looks for input, being set up or read,
+   while there is none? */
+static int waits_for_terminal(const UNIT *u)
+{
+	const uint32 wants = 0x00100 | 0x00800 | 0x01000;     /* its RECV, DATA and INIT1 */
+	int i = u >= scoml_unit && u < scoml_unit + SIMH_LINES ? (int) (u - scoml_unit) : -1;
+	return i >= 0 && scom_ldsc[i].conn != 0 && ((uint32) u->u4 & wants) != 0
+	       && (u->u3 & 0xff) != 0x04 /* sense needs none */ && waiting(&lines[i]) == 0;
 }
 
 unsigned simh_line_input(int line, const uint8_t *data, unsigned n)

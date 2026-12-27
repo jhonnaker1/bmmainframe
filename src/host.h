@@ -194,6 +194,24 @@ void host_tcp_close_all(void);
    if it can't listen. (From BMApple2, for TN3270 programs, which connect in.) */
 int host_tcp_listen(int port);
 int host_tcp_accept(void);
+/* For the mainframe's own programs (src/port/tcpip.c), none of which waits
+   but host_tcp_resolve(). host_tcp_ended(): after host_tcp_recv() has
+   returned -1, whether the far end closed the connection in good order.
+   host_tcp_open_port() listens on PORT and returns a number for it, -1 if the
+   network isn't up yet, or -2 if it can't. host_tcp_port_accept() returns the
+   next connection made to it, and whose it is, or -1.
+   host_tcp_resolve() looks a name up (0xC0A80102 is 192.168.1.2) and returns
+   0 if there is no such name: run it in the background. */
+int host_tcp_ended(int connection);
+/* Lets the network (all that runs beside the emulator) work for US
+   microseconds. */
+void host_run_tasks(unsigned us);
+/* Whether the web UI is answering somebody. */
+int host_webui_busy(void);
+int host_tcp_open_port(int port);
+int host_tcp_port_accept(int listener, uint32_t *address, int *port);
+void host_tcp_close_port(int listener);
+int host_tcp_resolve(const char *name, uint32_t *address);
 /* Waits up to MS milliseconds for bytes to read on CONNECTION, letting the
    network run meanwhile: returns 1 when there are some, 0 if none came in
    time, -1 if the connection is closed or broken. */

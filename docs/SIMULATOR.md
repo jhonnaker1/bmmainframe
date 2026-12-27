@@ -63,7 +63,9 @@ Without an operating system the tests IPL a disk made by
 MVS 3.8j (a folder with its `.cnf` and disks, as on the card) it is
 started, runs a job, writes and reads a tape, is shut down from the menu's command,
 and TSO is logged on to from the screen and, by `tn3270_test.py`, over the network.
-`BMMAINFRAME_TK5` does the same with a folder with TK5. Its disks aren't changed:
+`BMMAINFRAME_TK5` does the same with a folder with TK5, and `tk5_net_test.py` uses its
+web and FTP servers (on this computer only, at ports 28080, 22121 and 42000). The
+disks aren't changed:
 
 ```
 BMMAINFRAME_SYSTEM=~/mvs38j tools/hostsim/run_tests.sh
@@ -76,6 +78,8 @@ the SD card, with its log (`log.txt`) and screenshots (`.ppm`). The script's
 `build/tapefile_test` tests the tape files; with `-d` it lists the blocks of one,
 `-v` gives its volume serial and `-m FILE VOLSER` makes a new one. The script's `tape`
 command mounts one, and `shutdown` shuts MVS down.
+
+`build/tcpip_test` tests the calls of the programs' TCP/IP alone.
 
 `build/headless` runs the mainframe and its terminals alone, by a script of its own
 (see `headless.c`). It has what installing MVS from its tapes needs: `makedisk` makes a blank disk,

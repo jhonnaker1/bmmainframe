@@ -33,6 +33,7 @@ not there.
   operator's console, with x3270's font, in a 3278's green, a 3279's colours,
   amber or white
 - **More terminals over the network**: x3270 and other TN3270 programs
+- **TCP/IP** for the mainframe's programs: TK5's web and FTP servers work
 - Jobs from the card or a USB stick go in the card reader (F12 is a PF key, so
   the menu is on **Pause**), or from a browser; the printers' output is in files
 - It IPLs by itself at power on, with the date and time from the network

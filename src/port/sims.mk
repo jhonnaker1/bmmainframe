@@ -28,7 +28,7 @@ SIMS_SRCS = \
 # BMMainframe's own code around it, built with the simulator's headers...
 SIMS_GLUE_SRCS = mainframe.c simh.c tape.c console.c
 # ...and without.
-SIMS_PORT_SRCS = audio.c input.c screen.c screen_capture.c term3270.c shutdown.c tapefile.c diskcache.c cckd.c bunzip2.c newdisk.c terminals.c
+SIMS_PORT_SRCS = audio.c input.c screen.c screen_capture.c term3270.c shutdown.c tapefile.c diskcache.c cckd.c bunzip2.c newdisk.c terminals.c tcpip.c
 
 # SIMH's own warnings are left alone (-w). Its integers alias each other.
 SIMS_CFLAGS = -std=gnu11 -w -fno-strict-aliasing -DIBM360 -DUSE_INT64 -DUSE_SIM_CARD \

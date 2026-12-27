@@ -1,9 +1,12 @@
 --- a/IBM360/ibm360_cpu.c
 +++ b/IBM360/ibm360_cpu.c
-@@ -701,6 +701,87 @@
- }
- 
- /*
+@@ -698,9 +698,99 @@
+          }
+      }
+      return 0;
++}
++
++/*
 + * The usual cases of the two above, without a call: the address is in the
 + * TLB, and the key fits. Anything else is left to them.
 + */
@@ -36,12 +39,12 @@
 +         return 0;
 +     k = key[pa >> 11];
 +     return (k & 0xf0) == st_key || (mode == 0 && (k & 0x8) == 0);
-+}
-+
+ }
+ 
 +#define TransAddr(va, pa)        (TransHit((va), (pa)) ? 0 : (TransAddr)((va), (pa)))
 +#define CheckProtect(pa, mode)   (ProtectOk((pa), (mode)) ? 0 : (CheckProtect)((pa), (mode)))
 +
-+/*
+ /*
 + * The bytes of a field that is all in one 2K block and may be used, or NULL:
 + * then it is to be done a byte at a time. Byte n is at [n ^ 3] of the memory
 + * on a little endian host.
@@ -70,6 +73,15 @@
 +/* In the port: does a command for Hercules's console */
 +void sim_command(const char *text, char *answer, unsigned size);
 +
++/* In the port: Hercules's TCP/IP for programs (tcpip.h) */
++#define OP_TCPIP    0x75
++#define TCPIP_DATA  32768
++int      sim_tcpip_on(void);
++int      sim_tcpip_wants(const uint32 *regs);
++int      sim_tcpip_request(uint32 *regs, uint32 space, uint32 task, const uint8 *data, unsigned n);
++unsigned sim_tcpip_answer(const uint32 *regs, const uint8 **data);
++void     sim_tcpip_done(uint32 *regs);
++
 +/* A halfword of an instruction: the address is even */
 +static __inline__ int
 +FetchHalf(uint32 addr, uint32 *data)
@@ -88,7 +100,7 @@
   * Check if we can access a range of memory.
   */
  int
-@@ -1346,7 +1427,7 @@
+@@ -1346,7 +1436,7 @@
          ilc = 0;
  
          /* Fetch the next instruction */
@@ -97,7 +109,7 @@
              goto supress;
          if (per_en && (cregs[9] & 0x40000000) != 0) {
              if (cregs[10] <= cregs[11]) {
-@@ -1370,7 +1451,7 @@
+@@ -1370,7 +1460,7 @@
          /* Check if RX, RR, SI, RS, SS opcode */
          if ((op & 0xc0) != 0) {
              ilc = 2;
@@ -106,7 +118,7 @@
                  goto supress;
              ops[1] = dest;
              PC += 2;
-@@ -1379,7 +1460,7 @@
+@@ -1379,7 +1469,7 @@
              /* Check if SS */
              if ((op & 0xc0) == 0xc0) {
                  ilc = 3;
@@ -115,7 +127,16 @@
                      goto supress;;
                  ops[2] = dest;
                  PC += 2;
-@@ -1760,7 +1841,42 @@
+@@ -1437,7 +1527,7 @@
+         }
+ 
+         /* Check if floating point */
+-        if ((op & 0xA0) == 0x20) {
++        if ((op & 0xA0) == 0x20 && op != OP_TCPIP) {
+             if ((cpu_unit[0].flags & FEAT_FLOAT) == 0) {
+                 storepsw(OPPSW, IRC_OPR);
+                 goto supress;
+@@ -1760,9 +1850,86 @@
          case OP_DIAG:
                  if (flags & PROBLEM)
                      storepsw(OPPSW, IRC_PRIV);
@@ -157,9 +178,53 @@
 +                    per_mod |= 1 << R2(reg);
 +                } else
                      storepsw(OMPSW, reg);
++                break;
++
++        case OP_TCPIP: {
++                /* Hercules: a program's call to the network, in two halves. A
++                   page that isn't there changes nothing: all is done again */
++                static uint8 data[TCPIP_DATA];
++                const uint8  *answer = NULL;
++                uint32       count, n;
++                if (!Q370 || !sim_tcpip_on()) {
++                    storepsw(OPPSW, IRC_OPR);
++                    goto supress;
++                }
++                if (regs[3] == 0) {
++                    int wants = sim_tcpip_wants(regs);
++                    if (wants < 0) {              /* Not yet: again */
++                        PC = iPC;
++                        break;
++                    }
++                    count = (uint32)wants;
++                    for (n = 0; n < count; n++) {
++                        if (ReadByte(addr1 + n, &src1))
++                            goto supress;
++                        data[n] = (uint8)src1;
++                    }
++                    if (!sim_tcpip_request(regs, M[0x224 >> 2], M[0x21C >> 2], data, count)) {
++                        PC = iPC;
++                        break;
++                    }
++                } else {
++                    count = sim_tcpip_answer(regs, &answer);
++                    for (n = 0; n < count; n++) {
++                        if (WriteByte(addr1 + n, answer[n]))
++                            goto supress;
++                    }
++                    sim_tcpip_done(regs);
++                }
++                /* As Hercules does, past the bytes */
++                n = B1(ops[1]);
++                if (n != 0)
++                    regs[n] += count;
++                per_mod |= 0xc013 | (n != 0 ? 1 << n : 0);
                  break;
++                }
  
-@@ -2514,6 +2630,27 @@
+         case OP_LPR:
+                 if ((dest & MSIGN) == 0)
+@@ -2514,6 +2681,27 @@
  
                  if (op == OP_NC || op == OP_OC || op == OP_XC)
                      cc = 0;
@@ -187,7 +252,7 @@
                  do {
                     if (ReadByte(addr2, &src1))
                         goto supress;
-@@ -2547,6 +2684,17 @@
+@@ -2547,6 +2735,17 @@
                     }
                  }
                  cc = 0;
@@ -205,7 +270,7 @@
                  do {
                      if (ReadByte(addr1, &src1))
                         goto supress;
-@@ -3630,6 +3778,32 @@
+@@ -3630,6 +3829,32 @@
  
                      /* Preform actual move */
                      while (src1 != 0) {
@@ -238,7 +303,7 @@
                          if (src2 == 0) {
                             dest = fill;
                          } else {
-@@ -4390,7 +4564,7 @@
+@@ -4390,7 +4615,7 @@
                      src2 = (uint32)((src2L >> 32) & MMASK);
                      dest = src2 + 1;
                      /* If overflow, shift right 4 bits */
@@ -247,7 +312,7 @@
                          dest >>= 4;
                          e1 ++;
                          if (e1 >= 128) {
-@@ -4403,7 +4577,7 @@
+@@ -4403,7 +4628,7 @@
                      if (fill)
                         dest |= MSIGN;
                   } else
@@ -256,7 +321,7 @@
                   fpregs[reg1] = (((t_uint64)dest) << 32) | (fpregs[reg1] & LMASKL);
                   break;
  
-@@ -4428,7 +4602,7 @@
+@@ -4428,7 +4653,7 @@
                      destL = src2L + 1;
  
                      /* If overflow, shift right 4 bits */
@@ -265,7 +330,7 @@
                          destL >>= 4;
                          e1 ++;
                          if (e1 >= 128) {
-@@ -5439,7 +5613,7 @@
+@@ -5439,7 +5664,7 @@
      if (Q370) {
          uint32 t;
          if (clk_state && (cregs[0] & 0x20000000) == 0) {

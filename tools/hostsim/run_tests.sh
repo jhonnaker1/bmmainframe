@@ -434,6 +434,11 @@ if "$HERE/build/diskcache_test" > "$OUT/diskcache.txt" 2>&1; then
 else
     fail diskcache "wrong (see out/diskcache.txt)"
 fi
+if "$HERE/build/tcpip_test" > "$OUT/tcpip.txt" 2>&1; then
+    pass "TCP/IP for programs, alone"
+else
+    fail tcpip "TCP/IP for programs, alone (see out/tcpip.txt)"
+fi
 if "$HERE/build/cckd_test" > "$OUT/cckd.txt" 2>&1; then
     pass "compressed disks: read, written, and whole when switched off at any moment"
 else
@@ -551,6 +556,17 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
     # It is shut down as the menu does it.
     BMMAINFRAME_DISCARD=$OUT/tk5/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5 60 "tn3270=0" "0 wait IEA101A\\n+5 type \\\\n\\n+3700 run ./jobs/tk5.jcl\\n+5 tape 480 tape.het 1 BMMF01\\n+200 run ./jobs/tape.jcl\\n+1500 run ./jobs/tapecmd.jcl\\n+845 shutdown\\n+3400 text\\n+3400 text\\n+3400 text\\n+1 quit\\n" &
     TK5=$!
+    # Again, with its web and FTP servers used over the network, 20000 above
+    # their ports (8080, 2121, 22000), and then shut down.
+    mkdir -p "$OUT/tk5net/mainframe" "$OUT/tk5net/discard"
+    ln -sfn "$(cd "$BMMAINFRAME_TK5" && pwd)" "$OUT/tk5net/mainframe/tk5"
+    BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=20000 \
+        BMMAINFRAME_DISCARD=$OUT/tk5net/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5net 60 "tn3270=1 tn3270_port=3276" "0 wait IEA101A\\n+5 type \\\\n\\n+5 waitfile net-done\\n+5 shutdown\\n+3400 text\\n+3400 text\\n+3400 text\\n+1 quit\\n" &
+    TK5NET=$!
+    {
+        python3 "$HERE/tk5_net_test.py" 20000 > "$OUT/tk5net.txt" 2>&1
+        touch "$OUT/tk5net/net-done"
+    } &
 fi
 for t in $GROUPS_RUN; do
     cat "$OUT/$t.txt"
@@ -677,6 +693,20 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
     fi
     check_log tk5 "secret.aws: not in the system's folder" "but no file outside of the system's folder"
     check_log tk5 "stopped, PSW 000A0000 00000CCC" "shutting down"
+    wait $TK5NET 2>/dev/null
+    if grep -q "^done, 0 wrong" "$OUT/tk5net.txt"; then
+        pass "tk5net: its web and FTP servers ($(grep -c '^ok' "$OUT/tk5net.txt") checks)"
+    else
+        fail tk5net "its web and FTP servers (see out/tk5net.txt)"
+    fi
+    for step in "FTPD  *IS PURGED" "HTTPD  *IS PURGED"; do
+        if grep -aEq "$step" "$OUT/tk5net/discard/hardcopy.log"; then
+            pass "tk5net: $step"
+        else
+            fail tk5net "$step (not in out/tk5net/discard/hardcopy.log)"
+        fi
+    done
+    check_log tk5net "stopped, PSW 000A0000 00000CCC" "shutting down"
 fi
 
 echo

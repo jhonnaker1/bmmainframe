@@ -1237,6 +1237,13 @@ void host_sleep_us(unsigned us) {
 
 void host_yield(void) { CScheduler::Get()->Yield(); }
 
+void host_run_tasks(unsigned us) {
+  double end = host_time() + us / 1000000.0;
+  do {
+    CScheduler::Get()->Yield();
+  } while (host_time() < end);
+}
+
 int host_video_init(int width, int height, uint16_t **pixels, int *pitch) {
   return CKernel::Get()->VideoInit(width, height, pixels, pitch);
 }

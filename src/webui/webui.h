@@ -46,4 +46,7 @@ class CNetSubSystem;
 // base64(<anything>:<pin>).
 void WebUiStart(CNetSubSystem *network, const char *pin);
 
+// Whether it answers a request now, or did within the last three seconds.
+bool WebUiBusy(void);
+
 #endif

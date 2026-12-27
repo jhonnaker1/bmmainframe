@@ -69,9 +69,8 @@ the network on.
 3. Wait. TK5 starts everything by itself, in about two minutes, until the console says
    `TK5 system initialization complete`.
 
-There are some messages about lines and networks that aren't active, and TK5's web and
-FTP servers end soon after they start. That is normal here: see
-[What doesn't work](#what-doesnt-work).
+There are some messages about lines and networks that aren't active. That is normal
+here: see [What doesn't work](#what-doesnt-work).
 
 ## 5. Log on
 
@@ -98,6 +97,23 @@ To run a job, put a `.jcl` file in the card's `jobs` folder, and choose **Pause*
 With the network on, up to four more people can use TK5 with a TN3270 program: see
 [Terminals over the network](USER_GUIDE.md#terminals-over-the-network).
 
+### The web and FTP servers
+
+TK5 starts a web server and an FTP server by itself. From BMMainframe 0.3.0 on, with the
+network on, they are at the Pi's address:
+
+- **Web**: port 8080, as in `http://192.168.1.50:8080/`. It shows the pages in the
+  file system TK5 mounts on `/www`. TK5's version of z/OSMF's interface (`/zosmf/...`),
+  for programs, is at the same port
+- **FTP**: port 2121, with a TSO user and password, as in
+  `ftp ftp://HERC01@192.168.1.50:2121/`. It has data sets for folders:
+  `cd 'SYS1.PARMLIB'`, `get IEASYS00`, and `put` to send one. Text is turned into
+  EBCDIC and back in ASCII mode; use binary mode for load modules and tapes
+
+**They start with the network, and everyone on it can log on with the passwords above:**
+change those, or switch *Network*, *TCP/IP for Programs* off. FTP sends passwords as they
+are, so don't let either port be reached from the internet.
+
 ## 6. Shut it down
 
 **Always shut MVS down before you switch the Pi off.** Log off from TSO, then choose
@@ -108,8 +124,7 @@ If TK5 is still starting, BMMainframe waits for that to end first.
 
 ## What doesn't work
 
-- TK5's FTP and web servers, and other programs that use TCP/IP: they need an
-  instruction that only Hercules has
+- TK5's FTP and web servers before BMMainframe 0.3.0, and programs that use UDP
 - Card readers that take jobs over the network (ports 3505 and 3506)
 - Communications controllers (3705, 2703), links between two systems, and TCAM's
   terminals

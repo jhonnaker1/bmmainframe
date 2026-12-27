@@ -1,0 +1,52 @@
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -1116,6 +1116,20 @@
+ 					bAcceptable = TRUE;
+ 				}
+ 			}
++		}
++
++		// The SYN again, because our answer to it was late or got lost: answer
++		// again. RFC 1122 section 4.2.2.20 (e) (below) is about a new SYN. Going
++		// back to LISTEN here would reset the connection with the next segment,
++		// if the first answer was on its way.
++		if (   m_State == TCPStateSynReceived
++		    && !m_bActiveOpen
++		    && (nFlags & (TCP_FLAG_SYN | TCP_FLAG_ACK | TCP_FLAG_RESET)) == TCP_FLAG_SYN
++		    && nSEG_SEQ == m_nIRS)
++		{
++			StopTimer (TCPTimerRetransmission);	// started again with the answer
++			m_bSendSYN = TRUE;
++			break;
+ 		}
+ 
+ 		if (   !bAcceptable
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -62,6 +62,26 @@
+ 	while ((pNetBuffer = m_pNetworkLayer->Receive (&Sender, &Receiver, &nProtocol)) != 0)
+ 	{
+ 		unsigned i;
++		// A connection that is open or being opened comes before one that listens
++		// on the same port: a SYN that comes again would open a second connection
++		// there, and the ACK of the one would reset the other.
++		for (i = 0; nProtocol == IPPROTO_TCP && i < m_pConnection.GetCount (); i++)
++		{
++			if (   m_pConnection[i] != 0
++			    && ((CNetConnection *) m_pConnection[i])->IsConnected ()
++			    && ((CNetConnection *) m_pConnection[i])->PacketReceived (
++				pNetBuffer, Sender, Receiver, nProtocol) != 0)
++			{
++				pNetBuffer = 0;
++				break;
++			}
++		}
++
++		if (pNetBuffer == 0)
++		{
++			continue;
++		}
++
+ 		for (i = 0; i < m_pConnection.GetCount (); i++)
+ 		{
+ 			if (m_pConnection[i] == 0)

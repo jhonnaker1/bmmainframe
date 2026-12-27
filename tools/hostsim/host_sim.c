@@ -708,6 +708,14 @@ static void run_script(void)
 		if (sscanf(line, "%*s %31s%n", cmd, &n) != 1)
 			continue;
 		last_frame = frame;
+		if (strcmp(cmd, "waitfile") == 0) {
+			char path[512];
+			if (sscanf(line + n, " %511s", path) == 1 && access(path, F_OK) != 0) {
+				have_line = 1;
+				return;
+			}
+			continue;
+		}
 		if (strcmp(cmd, "wait") == 0) {
 			if (!on_screen(line + n + 1)) {
 				if (++waited > 60 * 60) {
@@ -970,6 +978,17 @@ int host_tcp_connect(const char *host, const char *port)
 	return fd < 0 ? -1 : fd;
 }
 
+static unsigned char tcp_ended[4096];
+
+void host_run_tasks(unsigned us) { (void) us; }
+
+int host_webui_busy(void) { return 0; }
+
+int host_tcp_ended(int connection)
+{
+	return connection >= 0 && connection < (int) sizeof tcp_ended && tcp_ended[connection];
+}
+
 int host_tcp_recv(int connection, void *buffer, unsigned size)
 {
 	ssize_t got = recv(connection, buffer, size, MSG_DONTWAIT);
@@ -977,6 +996,8 @@ int host_tcp_recv(int connection, void *buffer, unsigned size)
 		return (int) got;
 	if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
 		return 0;
+	if (connection >= 0 && connection < (int) sizeof tcp_ended)
+		tcp_ended[connection] = got == 0;
 	return -1;   /* closed, or broken */
 }
 
@@ -1052,10 +1073,11 @@ int host_tcp_accept(void)
 		return -1;
 	/* The far end (a 3270 program) runs in real time, and the simulator's
 	   own clock runs ahead of it: with BMMAINFRAME_SIM_NET it is given
-	   5 ms of real time a frame. */
+	   5 ms of real time a frame, until there is a file net-done. */
 	{
 		static long asked;
-		int wait = !live && asked != frame && getenv("BMMAINFRAME_SIM_NET") != NULL;
+		int wait = !live && asked != frame && getenv("BMMAINFRAME_SIM_NET") != NULL
+		           && access("net-done", F_OK) != 0;
 		asked = frame;
 		p.fd = sim_listen_fd;
 		p.events = POLLIN;
@@ -1079,6 +1101,73 @@ int host_tcp_accept(void)
 #endif
 	fprintf(stderr, "[sim] accepted a connection\n");
 	return fd;
+}
+
+/* The mainframe's programs' ports, on the loopback address too. With
+   BMMAINFRAME_PORT_OFFSET, that much above the ones they ask for, so that a
+   test doesn't meet other programs. */
+int host_tcp_open_port(int port)
+{
+	struct sockaddr_in addr;
+	const char *offset = getenv("BMMAINFRAME_PORT_OFFSET");
+	int fd, one = 1;
+	if (offset != NULL)
+		port += atoi(offset);
+	fd = socket(AF_INET, SOCK_STREAM, 0);
+	if (fd < 0)
+		return -2;
+	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons((unsigned short) port);
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	if (bind(fd, (struct sockaddr *) &addr, sizeof(addr)) < 0 || listen(fd, 6) < 0) {
+		fprintf(stderr, "[sim] can't listen on port %d\n", port);
+		close(fd);
+		return -2;
+	}
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+	fprintf(stderr, "[sim] listening on port %d\n", port);
+	return fd;
+}
+
+int host_tcp_port_accept(int listener, uint32_t *address, int *port)
+{
+	struct sockaddr_in addr;
+	socklen_t size = sizeof(addr);
+	int fd = accept(listener, (struct sockaddr *) &addr, &size);
+	if (fd < 0)
+		return -1;
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+	{
+		int one = 1;
+		setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+	}
+#endif
+	if (fd < (int) sizeof tcp_ended)
+		tcp_ended[fd] = 0;
+	*address = ntohl(addr.sin_addr.s_addr);
+	*port = ntohs(addr.sin_port);
+	return fd;
+}
+
+void host_tcp_close_port(int listener)
+{
+	close(listener);
+}
+
+int host_tcp_resolve(const char *name, uint32_t *address)
+{
+	struct addrinfo hints, *info = NULL;
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	if (getaddrinfo(name, NULL, &hints, &info) != 0 || info == NULL)
+		return 0;
+	*address = ntohl(((struct sockaddr_in *) info->ai_addr)->sin_addr.s_addr);
+	freeaddrinfo(info);
+	return 1;
 }
 
 /* In real time, even when the simulator's own runs ahead: the far end

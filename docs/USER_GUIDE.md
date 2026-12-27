@@ -330,6 +330,22 @@ To leave more terminals to the network, set `screen_terminals=2` in `cmdline.txt
 then only the first two are on the screen. To have none on the network, switch *3270
 Terminals* off, or leave networking off: the terminals on the screen don't need it.
 
+## TCP/IP for the mainframe's programs
+
+MVS 3.8j has no TCP/IP of its own. Hercules has an instruction by which programs use
+the network of the computer it runs on, and BMMainframe has it too, so programs made
+for it work at the Pi's address: TK5's web and FTP servers, for example (see
+[INSTALLING_TK5.md](INSTALLING_TK5.md#the-web-and-ftp-servers)). They can listen for
+connections and make their own, up to 32 at a time.
+
+- Port 80 is the web UI's, and 3270 the terminals': a program can't have those
+- TCP only, not UDP, and a program can't connect to the Pi's own address
+- A program that starts before the network is up is reachable once it is
+- An IPL closes all connections
+
+**What a program offers, everyone on your network can reach**, with no protection but
+the program's own. *Network*, *TCP/IP for Programs* switches it all off.
+
 ## Options
 
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
@@ -346,6 +362,7 @@ edited from the web UI.
 | `screen_terminals`  | 0 to 4                       | `4`      | How many of the terminals are on the screen; the network gets the rest |
 | `tn3270`            | `0`, `1`                     | `1`      | Terminals over the network (Network, 3270 Terminals) |
 | `tn3270_port`       | 1 to 65535                   | `3270`   | Their port |
+| `tcpip`             | `0`, `1`                     | `1`      | TCP/IP for the mainframe's programs (Network, TCP/IP for Programs) |
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
 | `disk_activity`     | `0`, `1`                     | `1`      | The disk light (Video, Show Disk Activity) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |

@@ -47,8 +47,8 @@ What works
   Tapes      3410, 3411 and 3420 drives, up to 16, with Hercules's .het and
              .aws tapes (see below)
   Lines      3705 and 2703 communications controllers: no
-  TCP/IP     no: Hercules has an instruction of its own for it, which programs
-             like TK5's web and FTP servers need. They end when they start.
+  TCP/IP     for programs made for Hercules's instruction for it (X'75'), like
+             TK5's web and FTP servers: TCP, not UDP
   Commands   that a program gives Hercules (DIAGNOSE 8): those that mount
              tapes (see below). Others go in the log, and aren't done
 
