@@ -11,6 +11,10 @@
   web UI and downloads crawled or broke off
 - Connections are no longer reset now and then as they are opened, when the Raspberry Pi
   was slow to answer
+- Wi-Fi tries again when the access point drops the Pi while it joins. It could wait for
+  an answer for ever then, and stay without a network until the next start
+- A terminal over the network is no longer sent a screen that breaks off within an order,
+  when the system halts it: `c3270` stopped with *Record too short*
 
 ## 0.2.0 – 2026-12-27
 

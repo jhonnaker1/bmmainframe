@@ -32,7 +32,7 @@ OBJS := $(MAINFRAME_OBJS) \
         $(addprefix $(OUT)/update/,$(UPDATE_SRCS:.c=.o) sd_fs_posix.o sd_fs_file.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
-all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test $(OUT)/cckd_test $(OUT)/tcpip_test
+all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test $(OUT)/cckd_test $(OUT)/tcpip_test $(OUT)/scom_test
 
 # The mainframe and its terminals alone, by a script (see headless.c).
 $(OUT)/headless: $(OUT)/headless.o $(MAINFRAME_OBJS) $(OUT)/port/term3270.o $(OUT)/port/terminals.o $(OUT)/port/tcpip.o \
@@ -58,6 +58,10 @@ $(OUT)/cckd_test: cckd_test.c $(ROOT)/src/port/cckd.c $(OUT)/port/bunzip2.o \
 # The programs' TCP/IP alone (see tcpip_test.c).
 $(OUT)/tcpip_test: tcpip_test.c $(OUT)/port/tcpip.o $(PORT_HEADERS)
 	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -o $@ $(filter %.c %.o,$^)
+
+# The 3270 controller alone (see scom_test.c, which includes ibm360_scom.c).
+$(OUT)/scom_test: scom_test.c $(SIMS)/IBM360/ibm360_scom.c $(wildcard $(SIMS)/*.h) $(wildcard $(SIMS)/IBM360/*.h)
+	$(CC) $(CFLAGS) $(SIMS_CFLAGS) $(SIMS_NOTRACE) -o $@ $<
 
 $(OUT)/headless.o: headless.c $(PORT_HEADERS)
 	@mkdir -p $(dir $@)

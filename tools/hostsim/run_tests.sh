@@ -439,6 +439,11 @@ if "$HERE/build/tcpip_test" > "$OUT/tcpip.txt" 2>&1; then
 else
     fail tcpip "TCP/IP for programs, alone (see out/tcpip.txt)"
 fi
+if "$HERE/build/scom_test" > "$OUT/scom.txt" 2>&1; then
+    pass "a screen that ends anywhere is sent to a network terminal in whole orders"
+else
+    fail scom "$(tail -1 "$OUT/scom.txt") (see out/scom.txt)"
+fi
 if "$HERE/build/cckd_test" > "$OUT/cckd.txt" 2>&1; then
     pass "compressed disks: read, written, and whole when switched off at any moment"
 else
@@ -614,6 +619,9 @@ if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
             sleep 0.1
         done
         python3 "$HERE/tn3270_test.py" 3277 @enter Logon "=logon $user" READY &&
+        # TSO can leave a session hanging that is taken up again before MVS has
+        # noticed that its terminal is gone.
+        sleep 3 &&
         python3 "$HERE/tn3270_test.py" 3277 @enter Logon "=logon $user reconnect" SUCCESSFUL = READY =time READY =logoff Logon
     ) > "$OUT/tn3270-late.txt" 2>&1 &
     late=$!

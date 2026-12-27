@@ -1,0 +1,33 @@
+--- a/addon/wlan/ether4330.c	2026-12-27 11:03:42
++++ b/addon/wlan/ether4330.c	2026-12-27 11:03:42
+@@ -1667,15 +1667,21 @@
+ {
+ 	return ((Ctlr*)a)->joinstatus;
+ }
++
++enum { Jointimeout = 10000 };	/* ms */
+ 
+ static int
+ waitjoin(Ctlr *ctl)
+ {
+ 	int n;
+ 
+-	sleep(&ctl->joinr, joindone, ctl);
++	/* the firmware doesn't always tell the result, if the access point
++	   drops us meanwhile */
++	tsleep(&ctl->joinr, joindone, ctl, Jointimeout);
+ 	n = ctl->joinstatus;
+ 	ctl->joinstatus = 0;
++	if(n == 0)
++		print("ether4330: join timed out\n");
+ 	return n - 1;
+ }
+ 
+@@ -1901,6 +1907,7 @@
+ 		assert(p == params + sizeof(params) - 4);
+ 	}
+ 
++	ctl->joinstatus = 0;	/* not the result of an earlier one */
+ 	wlsetvar(ctl, "join", params, chan? sizeof params : sizeof params - 4);
+ 	ctl->status = Connecting;
+ 	switch(waitjoin(ctl)){

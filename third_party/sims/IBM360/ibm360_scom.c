@@ -141,6 +141,9 @@ struct _line {
     uint8         nargs;               /* Number of operands saved */
     uint8         args[2];             /* First operands of order */
     uint8         chained;             /* Last write was chained */
+    uint8         wcc;                 /* Write control character to come */
+    uint16        held;                /* Bytes of an order not sent yet */
+    uint8         hold[2 + 2 * 255];   /* Longest is start field extended */
     uint8         hdr;                 /* AID and cursor bytes to come */
     uint8         pair;                /* Next byte belongs to last one */
     uint16        skip;                /* Buffer positions to skip */
@@ -475,8 +478,17 @@ write:
                  data->order = 0;        /* First byte is the WCC */
                  data->need = 1;
                  data->nargs = 0;
+                 data->wcc = 1;
+                 data->held = 0;
              }
              if (chan_read_byte (addr, &ch)) {
+                 int   halted = (uptr->CMD & HALT) != 0;
+                 /* An order that was cut off is dropped, as a terminal does:
+                    TN3270 programs refuse the record */
+                 if (data->held != 0)
+                     sim_printf("Terminal %03X: a write %s within an order\n",
+                                  addr, halted ? "was halted" : "ended");
+                 data->held = 0;
                  tmxr_putc_ln( &scom_ldsc[unit], IAC);
                  tmxr_putc_ln( &scom_ldsc[unit], EOR);
                  uptr->CMD &= ~(0xff);
@@ -484,16 +496,26 @@ write:
                  data->chained = (cmd == CMD_WR || cmd == CMD_WRER ||
                               cmd == CMD_WRERALT) && chan_chained(addr);
                  sim_debug(DEBUG_CMD, dptr, "COM: unit=%d eor\n", unit);
-                 chan_end(addr, SNS_CHNEND|SNS_DEVEND);
+                 if (!halted)          /* Halt I/O has ended it */
+                     chan_end(addr, SNS_CHNEND|SNS_DEVEND);
              } else {
                  int32 asc;
                  asc = ebcdic_to_ascii[ch];
                  sim_debug(DEBUG_CMD, dptr, "COM: unit=%d send %02x '%c'\n",
                               unit, ch, isprint(asc)? asc: '^');
                  scom_track(data, ch);
-                 tmxr_putc_ln( &scom_ldsc[unit], ch);
-                 if (ch == IAC)
-                     tmxr_putc_ln( &scom_ldsc[unit], ch);
+                 data->hold[data->held++] = ch;
+                 /* An order goes when all of it is there */
+                 if (data->need == 0 || data->wcc || cmd == CMD_WSF) {
+                     int   i;
+                     for (i = 0; i < data->held; i++) {
+                         tmxr_putc_ln( &scom_ldsc[unit], data->hold[i]);
+                         if (data->hold[i] == IAC)
+                             tmxr_putc_ln( &scom_ldsc[unit], IAC);
+                     }
+                     data->held = 0;
+                 }
+                 data->wcc = 0;
                  sim_activate(uptr, 200);
              }
          }
