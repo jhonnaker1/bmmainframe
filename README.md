@@ -43,6 +43,9 @@ not there.
 
 BMMainframe comes without one: see [docs/MAINFRAMES.txt](docs/MAINFRAMES.txt) for
 what to get and how to put it on the card. Disk images have to be uncompressed.
+
+The easiest is TK5, a ready made MVS 3.8j:
+[docs/INSTALLING_TK5.md](docs/INSTALLING_TK5.md) goes from the download to the logon.
 Or build MVS 3.8j from IBM's tapes, as was done then: see
 [docs/INSTALLING_MVS.md](docs/INSTALLING_MVS.md).
 

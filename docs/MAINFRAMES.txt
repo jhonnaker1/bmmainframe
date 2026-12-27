@@ -94,6 +94,9 @@ card, gives the same system.
 TK5
 ---
 
+docs/INSTALLING_TK5.md in BMMainframe's source has all the steps, from the
+download on: https://github.com/jhonnaker1/bmmainframe
+
 Copy its conf, local_conf and dasd folders to a folder here, tk5, with the
 disks (3390, 3380 and 3350) uncompressed: about 12 GB in all. Empty files in
 place of the shadow disks aren't needed.

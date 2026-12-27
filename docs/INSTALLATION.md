@@ -29,7 +29,8 @@ copying the files.
 BMMainframe comes without one. A system is a folder in the card's `mainframe`
 folder with a Hercules configuration (`.cnf`) and **uncompressed** CKD disk images:
 [MAINFRAMES.txt](MAINFRAMES.txt) says what works and how to convert the usual
-compressed ones. FAT32 allows files of up to 4 GB, more than any of the disks.
+compressed ones. The easiest is TK5, a ready made MVS:
+[INSTALLING_TK5.md](INSTALLING_TK5.md) has all the steps, from the download on. FAT32 allows files of up to 4 GB, more than any of the disks.
 
 ## First boot
 

@@ -7,6 +7,7 @@
 | [INSTALLATION.md](INSTALLATION.md) | What you need, preparing the SD card, first start |
 | [USER_GUIDE.md](USER_GUIDE.md) | Systems, IPL and shutting down, the terminals and keys, jobs and printing, profiles, the menu, networking and the web UI, all options, logging, troubleshooting |
 | [MAINFRAMES.txt](MAINFRAMES.txt) | Operating systems: which, and how to put one on the card (`mainframe/README.txt` there) |
+| [INSTALLING_TK5.md](INSTALLING_TK5.md) | TK5, a ready made MVS: downloading it, converting its disks, first start and logon |
 | [INSTALLING_MVS.md](INSTALLING_MVS.md) | Building MVS 3.8j from IBM's tapes: the typewriter, stand-alone programs, system generation |
 | [UPDATER.md](UPDATER.md) | Updating BMMainframe from a release zip |
 | [PI4.md](PI4.md) | The Raspberry Pi 4 B and Pi 400 |
