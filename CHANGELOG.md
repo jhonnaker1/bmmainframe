@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 – not released yet
+## 0.3.0 – 2026-12-27
 
 - TCP/IP for the mainframe's programs, by the instruction Hercules has for it: TK5's web
   server (port 8080) and FTP server (port 2121) work. They start with TK5, for everyone on
@@ -14,7 +14,14 @@
 - Wi-Fi tries again when the access point drops the Pi while it joins. It could wait for
   an answer for ever then, and stay without a network until the next start
 - A terminal over the network is no longer sent a screen that breaks off within an order,
-  when the system halts it: `c3270` stopped with *Record too short*
+  when the system halts it: `c3270` refuses such a screen
+
+Tested on a Raspberry Pi 5 and a Raspberry Pi 4, over Wi-Fi, with TK5 on compressed
+disks: its web and FTP servers, four network terminals at once, TSO, and the web UI
+while jobs run. On the Pi 5, a dataset made in TSO was still there after a shutdown and
+restart. On the Pi 4, jobs that mount tapes, and a bzip2 tape. The Pi 4 ran a version
+just before the last two changes above (Wi-Fi joining again, and screens that break
+off), which are tested only on a PC: neither fault came up on the Pi 5.
 
 ## 0.2.0 – 2026-12-27
 
