@@ -34,10 +34,14 @@ from BMAdam's kernel, network, web UI and updater.
   interruption the program asked for (PCI) in a chain that began with a skip or a
   space told of the chain's end, so JES2 printed parts of long listings twice
 
-Tested on a Raspberry Pi 5 and a Pi 4: TK5's start, its console, TSO, and shutting
-down from the menu, with development versions of the same day. The typewriter, 1442
-readers, blank disks, the installation of MVS from its tapes and the correction of
-the time zone were only tested with the PC simulator.
+Tested:
+
+- On a Raspberry Pi 5, this version: TK5 starting, its console, TSO, printing, the
+  time zone setting, and shutting down from the menu
+- On a Raspberry Pi 4, with a development version from the same day: TK5 starting,
+  its console, TSO, and shutting down from the menu
+- Only with the PC simulator so far: the typewriter, 1442 readers, blank disks, and
+  the installation of MVS from its tapes
 
 Known problems:
 
