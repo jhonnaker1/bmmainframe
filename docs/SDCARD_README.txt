@@ -5,8 +5,8 @@ Copy everything here to the root of a FAT32 SD card and boot a Raspberry
 Pi 5, 500, 4 or 400 from it, with a USB keyboard connected.
 
 An operating system: BMMainframe comes without one. Put yours in a folder in
-the mainframe folder, with its Hercules configuration (.cnf) and its disks,
-UNCOMPRESSED (see mainframe/README.txt). It is IPLed at power on.
+the mainframe folder, with its Hercules configuration (.cnf) and its disks
+(see mainframe/README.txt). It is IPLed at power on.
 
 Shut the operating system down before you switch the Pi off: Pause, Shut Down,
 Shut MVS Down, then Power Off.

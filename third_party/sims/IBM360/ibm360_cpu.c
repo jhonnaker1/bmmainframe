@@ -701,6 +701,87 @@ CheckProtect(uint32 addr, int mode)
 }
 
 /*
+ * The usual cases of the two above, without a call: the address is in the
+ * TLB, and the key fits. Anything else is left to them.
+ */
+static __inline__ int
+TransHit(uint32 va, uint32 *pa)
+{
+     uint32      page;
+     uint32      entry;
+
+     va &= AMASK;
+     if (dat_en) {
+         page = va >> page_shift;
+         entry = tlb[page & 0xff];
+         if ((entry & TLB_VALID) == 0 || ((entry ^ ((page & 0x1f00) << 4)) & TLB_SEG) != 0)
+             return 0;
+         va = (va & page_mask) | ((entry & TLB_PHY) << page_shift);
+     }
+     *pa = va;
+     return va < MEMSIZE;
+}
+
+static __inline__ int
+ProtectOk(uint32 pa, int mode)
+{
+     uint8       k;
+
+     if (st_key == 0)
+         return 1;
+     if ((cpu_unit[0].flags & FEAT_DAT) == 0)
+         return 0;
+     k = key[pa >> 11];
+     return (k & 0xf0) == st_key || (mode == 0 && (k & 0x8) == 0);
+}
+
+#define TransAddr(va, pa)        (TransHit((va), (pa)) ? 0 : (TransAddr)((va), (pa)))
+#define CheckProtect(pa, mode)   (ProtectOk((pa), (mode)) ? 0 : (CheckProtect)((pa), (mode)))
+
+/*
+ * The bytes of a field that is all in one 2K block and may be used, or NULL:
+ * then it is to be done a byte at a time. Byte n is at [n ^ 3] of the memory
+ * on a little endian host.
+ */
+#define NO_FIELD    0xffffffff
+#define MB(pa)      (((uint8 *)M)[(pa) ^ 3])
+
+static __inline__ uint32
+Field(uint32 addr, uint32 last, int mode)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+     uint32      pa;
+
+     if ((addr & 0x7ff) + last > 0x7ff || per_en || !TransHit(addr, &pa) || !ProtectOk(pa, mode) ||
+         pa + last >= MEMSIZE)
+         return NO_FIELD;
+     key[pa >> 11] |= mode ? 0x6 : 0x4;
+     return pa;
+#else
+     return NO_FIELD;
+#endif
+}
+
+int  ReadHalf(uint32 addr, uint32 *data);
+
+/* In the port: does a command for Hercules's console */
+void sim_command(const char *text, char *answer, unsigned size);
+
+/* A halfword of an instruction: the address is even */
+static __inline__ int
+FetchHalf(uint32 addr, uint32 *data)
+{
+     uint32      pa;
+
+     if (TransHit(addr, &pa) && ProtectOk(pa, 0)) {
+         key[pa >> 11] |= 0x4;
+         *data = (uint32)(int32)(int16)(M[pa >> 2] >> ((pa & 2) ? 0 : 16));
+         return 0;
+     }
+     return ReadHalf(addr, data);
+}
+
+/*
  * Check if we can access a range of memory.
  */
 int
@@ -1346,7 +1427,7 @@ wait_loop:
         ilc = 0;
 
         /* Fetch the next instruction */
-        if (ReadHalf(PC, &dest))
+        if (FetchHalf(PC, &dest))
             goto supress;
         if (per_en && (cregs[9] & 0x40000000) != 0) {
             if (cregs[10] <= cregs[11]) {
@@ -1370,7 +1451,7 @@ wait_loop:
         /* Check if RX, RR, SI, RS, SS opcode */
         if ((op & 0xc0) != 0) {
             ilc = 2;
-            if (ReadHalf(PC, &dest))
+            if (FetchHalf(PC, &dest))
                 goto supress;
             ops[1] = dest;
             PC += 2;
@@ -1379,7 +1460,7 @@ wait_loop:
             /* Check if SS */
             if ((op & 0xc0) == 0xc0) {
                 ilc = 3;
-                if (ReadHalf(PC, &dest))
+                if (FetchHalf(PC, &dest))
                     goto supress;;
                 ops[2] = dest;
                 PC += 2;
@@ -1761,9 +1842,10 @@ opr:
                 if (flags & PROBLEM)
                     storepsw(OPPSW, IRC_PRIV);
                 else if ((addr1 & 0xffff) == 8) {
-                    /* Hercules and VM: a command for the console. It is shown,
-                       not done, and the answer is that it was, with no text */
-                    char    text[133];
+                    /* Hercules and VM: a command for the console, done as far
+                       as sim_command() can. The answer is always that it was */
+                    char    text[256], answer[256];
+                    uint32  room = regs[(R2(reg) + 1) & 0xf];
                     uint32  from = regs[reg1] & AMASK;
                     uint32  len = regs[R2(reg)] & 0xffffff;
                     uint32  n;
@@ -1775,14 +1857,25 @@ opr:
                     while (n > 0 && text[n - 1] == ' ')
                         n--;
                     text[n] = 0;
-                    sim_printf("Command for Hercules, not done: %s\r\n", text);
+                    sim_command(text, answer, sizeof answer);
+                    cc = 0;
                     if (regs[R2(reg)] & 0x40000000) {     /* Wants the text */
-                        regs[(R2(reg) + 1) & 0xf] = 0;
+                        from = regs[(reg1 + 1) & 0xf] & AMASK;
+                        len = strlen(answer);
+                        for (n = 0; n < len && n < room && from + n < MEMSIZE; n++) {
+                            uint32  shift = 8 * (3 - ((from + n) & 3));
+                            uint32  ch = answer[n] == '\n' ? 0x15 : ascii_to_ebcdic[answer[n] & 0x7f];
+                            M[(from + n) >> 2] &= ~(0xffu << shift);
+                            M[(from + n) >> 2] |= ch << shift;
+                            key[(from + n) >> 11] |= 0x6;
+                        }
+                        if (n < len)
+                            cc = 1;
+                        regs[(R2(reg) + 1) & 0xf] = n < len ? len - n : len;
                         per_mod |= 1 << ((R2(reg) + 1) & 0xf);
                     }
                     regs[R2(reg)] = 0;
                     per_mod |= 1 << R2(reg);
-                    cc = 0;
                 } else
                     storepsw(OMPSW, reg);
                 break;
@@ -2537,6 +2630,27 @@ save_dbl:
 
                 if (op == OP_NC || op == OP_OC || op == OP_XC)
                     cc = 0;
+                src1 = Field(addr2, reg, 0);
+                dest = src1 == NO_FIELD ? NO_FIELD : Field(addr1, reg, 1);
+                if (dest != NO_FIELD) {
+                    uint32     end = dest + reg;
+                    uint8      any = 0;
+                    switch(op) {
+                    case OP_MVC: for (; dest <= end; dest++, src1++) MB(dest) = MB(src1); break;
+                    case OP_NC:  for (; dest <= end; dest++, src1++) any |= MB(dest) &= MB(src1); break;
+                    case OP_OC:  for (; dest <= end; dest++, src1++) any |= MB(dest) |= MB(src1); break;
+                    case OP_XC:  for (; dest <= end; dest++, src1++) any |= MB(dest) ^= MB(src1); break;
+                    case OP_MVZ: for (; dest <= end; dest++, src1++)
+                                     MB(dest) = (MB(dest) & 0x0f) | (MB(src1) & 0xf0);
+                                 break;
+                    case OP_MVN: for (; dest <= end; dest++, src1++)
+                                     MB(dest) = (MB(dest) & 0xf0) | (MB(src1) & 0x0f);
+                                 break;
+                    }
+                    if (any)
+                        cc = 1;
+                    break;
+                }
                 do {
                    if (ReadByte(addr2, &src1))
                        goto supress;
@@ -2570,6 +2684,17 @@ save_dbl:
                    }
                 }
                 cc = 0;
+                src1 = Field(addr1, reg, 0);
+                src2 = src1 == NO_FIELD ? NO_FIELD : Field(addr2, reg, 0);
+                if (src2 != NO_FIELD) {
+                    for (dest = src1 + reg; src1 <= dest; src1++, src2++) {
+                        if (MB(src1) != MB(src2)) {
+                            cc = MB(src1) > MB(src2) ? 2 : 1;
+                            break;
+                        }
+                    }
+                    break;
+                }
                 do {
                     if (ReadByte(addr1, &src1))
                        goto supress;
@@ -3653,6 +3778,32 @@ save_dbl:
 
                     /* Preform actual move */
                     while (src1 != 0) {
+                        /* As much as is in one block of each */
+                        uint32  to, from = 0, n = 0x800 - (addr1 & 0x7ff);
+                        if (n > src1)
+                            n = src1;
+                        if (src2 != 0) {
+                            if (n > src2)
+                                n = src2;
+                            if (n > 0x800 - (addr2 & 0x7ff))
+                                n = 0x800 - (addr2 & 0x7ff);
+                            from = Field(addr2, n - 1, 0);
+                        }
+                        to = from == NO_FIELD ? NO_FIELD : Field(addr1, n - 1, 1);
+                        if (to != NO_FIELD) {
+                            addr1 = (addr1 + n) & AMASK;
+                            src1 -= n;
+                            if (src2 != 0) {
+                                addr2 = (addr2 + n) & AMASK;
+                                src2 -= n;
+                                for (; n != 0; n--, to++, from++)
+                                    MB(to) = MB(from);
+                            } else {
+                                for (; n != 0; n--, to++)
+                                    MB(to) = fill;
+                            }
+                            continue;
+                        }
                         if (src2 == 0) {
                            dest = fill;
                         } else {

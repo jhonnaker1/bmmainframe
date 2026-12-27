@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0 – 2026-12-27
+
+- Compressed disk images (CCKD) are read and written as they are: TK5 needs 0.3 GB on
+  the card, not 12, and no conversion. The disk on the card stays whole if the Pi is
+  switched off at any moment, and Hercules can go on with it
+- Tapes compressed with bzip2 are read
+- Jobs can mount tapes with Hercules's command, `devinit 480 NAME.aws`, from the
+  system's folder or the card's `tapes`, and take them off (`devinit 480 *`)
+- The processor's work takes about half the time: on the PC, starting TK5 took 22
+  billion cycles instead of 44, and a Raspberry Pi 5 reaches 20 MIPS, not 8. As TK5
+  waits for itself much of the time, it is ready about 15 seconds sooner there.
+  Memory is reached without a call when it is in the translation buffer, fields are
+  moved and compared whole, a disk that nothing waits for passes the rest of a record
+  in one step, and the simulator is built without its tracing
+
+Tested on a Raspberry Pi 5: TK5 starts and shuts down, from ordinary and from
+compressed disks. Tapes mounted by jobs and bzip2 tapes are tested only with the PC
+simulator, and this version hasn't run on a Pi 4 yet.
+
 ## 0.1.0 – 2026-12-26
 
 The first version: an IBM System/370 on Richard Cornwell's simulator (3aefc1c),
@@ -46,7 +65,8 @@ Tested:
 Known problems:
 
 - TK5's web and FTP servers don't run: they need Hercules's TCP/IP instruction
-- Compressed disk images (CCKD) and bzip2 compressed tapes aren't read
+- Compressed disk images (CCKD) and bzip2 compressed tapes aren't read (0.2.0
+  does)
 - In one of seven system generations on the PC, MVS once didn't find a program that
   was there (abend S806). The cause isn't known
 - Now and then two printed lines come out on one: twice in the 27,000 lines compared

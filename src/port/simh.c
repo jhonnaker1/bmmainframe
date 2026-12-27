@@ -55,6 +55,7 @@
 #undef sim_cancel
 
 #include "../host.h"
+#include "cckd.h"
 #include "diskcache.h"
 #include "simh.h"
 
@@ -194,6 +195,16 @@ t_stat sim_activate(UNIT *u, int32 delay)
 	*q = u;
 	set_target(now);
 	return SCPE_OK;
+}
+
+/* As SIMH has it: one more than the time until the unit's event, or 0. */
+int32 sim_activate_time(UNIT *u)
+{
+	int32_t due;
+	if (!queued(u))
+		return 0;
+	due = due_in(u, count_now());
+	return due < 0 ? 1 : due + 1;
 }
 
 /* Only the CPU's clock asks for real time: a tick after the last one was
@@ -621,10 +632,60 @@ t_value strtotv(CONST char *in, CONST char **end, uint32 radix)
 
 /* ---- Files ------------------------------------------------------------------------------- */
 
+#include <sys/stat.h>
 #ifdef BMMAINFRAME_HOST_LIBC
 #include <sys/mman.h>
-#include <sys/stat.h>
 #endif
+
+/* The disks that are compressed (cckd.c). The simulator sees them as if they
+   weren't: all that it does with a disk's file is below. */
+static struct packed {
+	FILE *f;
+	struct cckd *disk;
+	long at;                   /* where the next read is */
+} packed[SIMH_DISKS];
+
+static struct packed *find_packed(const FILE *f)
+{
+	int i;
+	for (i = 0; i < SIMH_DISKS; i++)
+		if (packed[i].disk != NULL && packed[i].f == f)
+			return &packed[i];
+	return NULL;
+}
+
+const char *simh_file_problem;
+
+/* Returns FALSE if F is compressed and can't be used. */
+static int open_packed(FILE *f, const char *name, int writable)
+{
+	uint8_t head[CCKD_HEADERS];
+	unsigned cylinders;
+	const char *why;
+	struct stat st;
+	int i, kind = 0;
+	if (fread(head, 1, sizeof head, f) == sizeof head)
+		kind = cckd_look(head, &cylinders, &why);
+	rewind(f);
+	if (kind <= 0)
+		return kind == 0;
+	for (i = 0; i < SIMH_DISKS && packed[i].disk != NULL; i++)
+		;
+	if (i == SIMH_DISKS || stat(name, &st) != 0)
+		return FALSE;
+	packed[i].f = f;
+	packed[i].at = 0;
+	packed[i].disk = cckd_open(f, (uint64_t) st.st_size, writable, &why);
+	if (packed[i].disk == NULL)
+		simh_file_problem = why;
+	return packed[i].disk != NULL;
+}
+
+int simh_save_file(FILE *f)
+{
+	struct packed *p = find_packed(f);
+	return (p != NULL && cckd_save(p->disk) != 0) || fflush(f) != 0 ? -1 : 0;
+}
 
 static FILE *open_file(const char *name, int append)
 {
@@ -641,11 +702,21 @@ static FILE *open_file(const char *name, int append)
 	if (folder != NULL) {
 		FILE *f = fopen(name, "rb"), *m = NULL;
 		struct stat st;
-		if (f != NULL && fstat(fileno(f), &st) == 0) {
+		char kind[8] = "";
+		if (f != NULL && fread(kind, 1, sizeof kind, f) == sizeof kind && fstat(fileno(f), &st) == 0
+		    && memcmp(kind, "CKD_C370", sizeof kind) == 0) {
+			/* A compressed one can get longer. (Without the "b" the library
+			   puts a zero after what is written.) */
+			size_t size = (size_t) st.st_size, room = size + (256 << 20);
+			void *p = calloc(1, room);
+			rewind(f);
+			if (p != NULL && fread(p, 1, size, f) == size)
+				m = fmemopen(p, room, "r+b");
+		} else if (f != NULL && fstat(fileno(f), &st) == 0) {
 			void *p = mmap(NULL, (size_t) st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE,
 			               fileno(f), 0);
 			if (p != MAP_FAILED)
-				m = fmemopen(p, (size_t) st.st_size, "r+");
+				m = fmemopen(p, (size_t) st.st_size, "r+b");
 		}
 		if (f != NULL)
 			fclose(f);
@@ -683,8 +754,13 @@ t_stat attach_unit(UNIT *u, CONST char *name)
 	}
 	if (u->fileref == NULL)
 		return SCPE_OPENERR;
-	if (append)
+	if (append) {
 		buffer_output(u->fileref);
+	} else if (!open_packed(u->fileref, name, (u->flags & UNIT_RO) == 0)) {
+		fclose(u->fileref);
+		u->fileref = NULL;
+		return SCPE_OPENERR;
+	}
 	u->filename = strdup(name);
 	u->flags |= UNIT_ATT;
 	u->pos = 0;
@@ -703,11 +779,19 @@ static int seek_now(FILE *f)
 	return fseek(f, seek_to, SEEK_SET) == 0;
 }
 
-static void forget_file(FILE *f)
+static int forget_file(FILE *f)
 {
+	struct packed *p = find_packed(f);
+	int bad = 0;
 	if (f == seek_file)
 		seek_file = NULL;
 	diskcache_forget(f);
+	if (p != NULL) {
+		bad = cckd_save(p->disk);
+		cckd_close(p->disk);
+		p->disk = NULL;
+	}
+	return bad;
 }
 
 t_stat detach_unit(UNIT *u)
@@ -715,8 +799,9 @@ t_stat detach_unit(UNIT *u)
 	int bad;
 	if ((u->flags & UNIT_ATT) == 0)
 		return SCPE_OK;
-	forget_file(u->fileref);
-	bad = u->fileref != NULL && fclose(u->fileref) != 0;
+	bad = forget_file(u->fileref) != 0;
+	if (u->fileref != NULL && fclose(u->fileref) != 0)
+		bad = TRUE;
 	free(u->filename);
 	u->filename = NULL;
 	u->fileref = NULL;
@@ -736,6 +821,20 @@ int sim_fseek(FILE *f, t_addr offset, int whence)
 	return 0;
 }
 
+/* From the card, at AT if it is known. */
+static size_t read_disk(FILE *f, int known, long at, void *p, size_t size)
+{
+	struct packed *k = find_packed(f);
+	size_t done;
+	if (k == NULL)
+		return (known && fseek(f, at, SEEK_SET) != 0) ? 0 : fread(p, 1, size, f);
+	if (!known)
+		at = k->at;
+	done = cckd_read(k->disk, (uint64_t) at, p, size);
+	k->at = at + (long) done;
+	return done;
+}
+
 size_t sim_fread(void *p, size_t size, size_t n, FILE *f)
 {
 	int known = f == seek_file;
@@ -745,8 +844,10 @@ size_t sim_fread(void *p, size_t size, size_t n, FILE *f)
 #ifdef BMMAINFRAME_HOST_LIBC
 		/* Every test checks it. */
 		void *real = malloc(size * n);
-		if (fseek(f, at, SEEK_SET) != 0 || fread(real, size, n, f) != n
-		    || memcmp(real, p, size * n) != 0) {
+		/* A compressed disk doesn't keep what is after a track's end. */
+		size_t kept = find_packed(f) != NULL ? cckd_track_length(find_packed(f)->disk, p) : size * n;
+		if (read_disk(f, TRUE, at, real, size * n) != size * n
+		    || memcmp(real, p, kept) != 0) {
 			printf("The disk cache is wrong at %ld\n", at);
 			abort();
 		}
@@ -755,9 +856,9 @@ size_t sim_fread(void *p, size_t size, size_t n, FILE *f)
 		seek_to = at + (long) (size * n);
 		return n;
 	}
-	if (!seek_now(f))
-		return 0;
-	done = fread(p, size, n, f);
+	if (known)
+		seek_file = NULL;
+	done = read_disk(f, known, at, p, size * n) / size;
 	if (known && done == n)
 		diskcache_add(f, at, p, size * n);
 	return done;
@@ -768,9 +869,15 @@ size_t sim_fwrite(CONST void *p, size_t size, size_t n, FILE *f)
 	int known = f == seek_file;
 	long at = seek_to;
 	size_t done;
-	if (!seek_now(f))
-		return 0;
-	done = fwrite(p, size, n, f);
+	if (find_packed(f) != NULL) {
+		if (known)
+			seek_file = NULL;
+		done = known ? cckd_write(find_packed(f)->disk, (uint64_t) at, p, size * n) / size : 0;
+	} else {
+		if (!seek_now(f))
+			return 0;
+		done = fwrite(p, size, n, f);
+	}
 	if (known && done == n)
 		diskcache_write(f, at, p, size * n);
 	else
@@ -780,7 +887,10 @@ size_t sim_fwrite(CONST void *p, size_t size, size_t n, FILE *f)
 
 uint32 sim_fsize(FILE *f)
 {
-	long at = ftell(f), size;
+	long at, size;
+	if (find_packed(f) != NULL)
+		return (uint32) cckd_size(find_packed(f)->disk);
+	at = ftell(f);
 	fseek(f, 0, SEEK_END);
 	size = ftell(f);
 	fseek(f, at, SEEK_SET);
@@ -920,7 +1030,7 @@ t_stat sim_card_attach(UNIT *u, CONST char *name)
 	sim_switches = 0;
 	if (u->flags & UNIT_ATT)
 		return SCPE_ALATT;
-	u->fileref = fopen(name, reader ? "rb" : "ab");
+	u->fileref = reader ? fopen(name, "rb") : open_file(name, TRUE);
 	if (u->fileref == NULL)
 		return SCPE_OPENERR;
 	if (!reader)

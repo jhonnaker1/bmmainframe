@@ -32,22 +32,28 @@ OBJS := $(MAINFRAME_OBJS) \
         $(addprefix $(OUT)/update/,$(UPDATE_SRCS:.c=.o) sd_fs_posix.o sd_fs_file.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
-all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test
+all: $(OUT)/bmmainframe_sim $(OUT)/headless $(OUT)/tapefile_test $(OUT)/diskcache_test $(OUT)/cckd_test
 
 # The mainframe and its terminals alone, by a script (see headless.c).
 $(OUT)/headless: $(OUT)/headless.o $(MAINFRAME_OBJS) $(OUT)/port/term3270.o $(OUT)/port/terminals.o \
                  $(OUT)/port/tapefile.o $(OUT)/port/diskcache.o $(OUT)/port/newdisk.o \
+                 $(OUT)/port/cckd.o $(OUT)/port/bunzip2.o \
                  $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o))
 	$(CC) -o $@ $^ -lm
 
 # Tapes alone (see tapefile_test.c).
-$(OUT)/tapefile_test: tapefile_test.c $(OUT)/port/tapefile.o $(OUT)/port/term3270.o \
+$(OUT)/tapefile_test: tapefile_test.c $(OUT)/port/tapefile.o $(OUT)/port/bunzip2.o $(OUT)/port/term3270.o \
                       $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) $(PORT_HEADERS)
 	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -I $(ZLIB) -o $@ $(filter %.c %.o,$^)
 
 # The disks' tracks in memory alone (see diskcache_test.c).
 $(OUT)/diskcache_test: diskcache_test.c $(OUT)/port/diskcache.o $(PORT_HEADERS)
 	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -o $@ $(filter %.c %.o,$^)
+
+# Compressed disks alone (see cckd_test.c, which includes cckd.c).
+$(OUT)/cckd_test: cckd_test.c $(ROOT)/src/port/cckd.c $(OUT)/port/bunzip2.o \
+                  $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) $(PORT_HEADERS)
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -I $(ZLIB) -o $@ cckd_test.c $(filter %.o,$^)
 
 $(OUT)/headless.o: headless.c $(PORT_HEADERS)
 	@mkdir -p $(dir $@)
@@ -57,9 +63,9 @@ $(OUT)/bmmainframe_sim: $(OBJS)
 	$(CC) -o $@ $(OBJS) -lm -lpthread
 
 SIMS_HEADERS := $(wildcard $(SIMS)/*.h) $(wildcard $(SIMS)/IBM360/*.h)
-$(OUT)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS)
+$(OUT)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS) $(ROOT)/src/port/notrace.h
 	@mkdir -p $(dir $@)
-	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
+	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) $(if $(TRACE),,$(SIMS_NOTRACE)) -c -o $@ $<
 
 $(OUT)/glue/%.o: $(ROOT)/src/port/%.c $(PORT_HEADERS) $(SIMS_HEADERS)
 	@mkdir -p $(dir $@)

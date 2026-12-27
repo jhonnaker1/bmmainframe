@@ -60,7 +60,7 @@ tools/hostsim/run_tests.sh
 
 Without an operating system the tests IPL a disk made by
 `tools/hostsim/make_test_disk.py`: a small program that shows what is typed. With
-MVS 3.8j (a folder with its `.cnf` and uncompressed disks, as on the card) it is
+MVS 3.8j (a folder with its `.cnf` and disks, as on the card) it is
 started, runs a job, writes and reads a tape, is shut down from the menu's command,
 and TSO is logged on to from the screen and, by `tn3270_test.py`, over the network.
 `BMMAINFRAME_TK5` does the same with a folder with TK5. Its disks aren't changed:
@@ -176,7 +176,7 @@ Useful settings, as environment variables:
 | `BMMAINFRAME_SIM_CACHE`           | Memory for the disks' tracks, in KB (262144; 0 for none). What is taken from it is always compared with the disk |
 | `BMMAINFRAME_SIM_NET`             | Network connections get real time in a scripted run |
 | `BMMAINFRAME_SIM_DATE`            | The date, in seconds since 1970 |
-| `BMMAINFRAME_TRACE`               | What these simulated devices do (`DA,SCOML`), in `trace.txt` |
+| `BMMAINFRAME_TRACE`               | What these simulated devices do (`DA,SCOML`), in `trace.txt`. It has to be built for it: `make -C tools/hostsim clean`, then `make -C tools/hostsim TRACE=1` |
 | `BMMAINFRAME_IP`                  | Pretend the network is up with this address (from frame 100) |
 | `BMMAINFRAME_WIFI`                | Pretend Wi-Fi is running, with a few networks to choose from |
 | `BMMAINFRAME_REFRESH_LATER`       | Change the display's refresh rate to this at frame 30      |

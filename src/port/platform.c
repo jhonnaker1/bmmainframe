@@ -318,6 +318,11 @@ static int start_machine(void)
 		publish_devices();
 		return -1;
 	}
+	{
+		char tapes[MF_PATH];
+		bmmainframe_card_path(tapes, sizeof tapes, "", "tapes");
+		mf_set_tape_folder(tapes);
+	}
 	if (mf_power_on(config, error_text, sizeof error_text) != 0) {
 		publish_devices();
 		return -1;
@@ -460,11 +465,17 @@ void bmmainframe_unmount(int n)
 	publish_devices();
 }
 
-/* The system is done with a tape. */
+/* The system is done with a tape, or a job has put one on. */
 static void check_tapes(void)
 {
 	char path[MF_PATH], text[80];
+	const char *done = mf_command_done();
 	int n;
+	if (done != NULL) {
+		printf("BMMainframe: %s\n", done);
+		osd_notify(done);
+		publish_devices();
+	}
 	while ((n = mf_unloaded(path)) >= 0) {
 		snprintf(text, sizeof text, "Off tape drive %03X: %.30s", mf_device(n)->address, name_of(path));
 		printf("BMMainframe: %s\n", text);

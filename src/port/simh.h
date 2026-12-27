@@ -10,6 +10,7 @@
 #define BMMAINFRAME_SIMH_H_
 
 #include <stdint.h>
+#include <stdio.h>
 #include <time.h>
 
 #ifdef __cplusplus
@@ -46,6 +47,14 @@ void simh_dump(void);
 /* The 3270 controller has SIMH_LINES lines. Each has a terminal at the other
    end that speaks TN3270 (telnet): term3270.c's, or one on the network. */
 #define SIMH_LINES 8
+
+/* Disks, at most (mainframe.h's MF_DEVICES). */
+#define SIMH_DISKS 128
+/* Writes a disk's or a printer's file out; a compressed disk is changed only
+   by this. Returns 0 or -1. */
+int simh_save_file(FILE *f);
+/* Why a disk's file couldn't be attached, or NULL. */
+extern const char *simh_file_problem;
 
 /* A terminal is switched on, or off. */
 void simh_line_connect(int line);

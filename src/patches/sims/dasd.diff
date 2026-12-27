@@ -22,17 +22,18 @@
  
  /* u5 */
  /* Sense bytes 0,1,2,3, rest generated */
-@@ -195,6 +195,9 @@
+@@ -195,6 +195,10 @@
       uint8              ovfl;    /* Current record overflow record */
       uint16             count;   /* Remaining in current operation */
       int                rcount;  /* Number of rotations without command */
++     int                skip;    /* Bytes passed in the event being waited for */
 +     uint8              dirty[256]; /* Tracks of cylinder to be written */
 +     int                cyls;    /* Cylinders in the image */
 +     uint8              have[256]; /* Tracks of cylinder read from the file */
  };
  
  struct disk_t
-@@ -222,6 +225,12 @@
+@@ -222,6 +226,12 @@
         {"3340-2" ,698, 12,  8535, 24,  0x40, 0x02},   /*  69.89 M */
         {"3350",   559, 30, 19290, 24,  0x50, 0x00},   /* 304.80 M */
         {"3375",   962, 12, 36000, 24,  0x75, 0x00},   /* 369.30 M */
@@ -45,7 +46,7 @@
         {"5625",   403, 20,  7294,  6,  0x14, 0x00},   /*  56.00 M */
         {NULL, 0}
  };
-@@ -242,6 +251,8 @@
+@@ -242,6 +252,8 @@
  uint8               dasd_startio(UNIT *uptr) ;
  uint8               dasd_startcmd(UNIT *uptr,  uint8 cmd) ;
  uint8               dasd_haltio(uint16 addr);
@@ -54,7 +55,7 @@
  t_stat              dasd_srv(UNIT *);
  t_stat              dasd_boot(int32, DEVICE *);
  void                dasd_ini(UNIT *, t_bool);
-@@ -410,6 +421,36 @@
+@@ -410,6 +422,59 @@
  #endif
  #endif
  
@@ -88,10 +89,49 @@
 +DASD_DEVICE(ddp_dev, ddp_unit, ddp_dib, "DP", 0x388);
 +#endif
 +
++/* The rest of a record that no command wants passes in one event instead of
++   one for each byte. When a command comes meanwhile, the disk is put back to
++   where it has really come to. */
++static void
++dasd_catch_up(UNIT *uptr)
++{
++    struct dasd_t  *data = (struct dasd_t *)(uptr->up7);
++    int             left;
++
++    if ((uptr->flags & UNIT_ATT) == 0 || data == NULL || data->skip == 0)
++        return;
++    left = sim_activate_time(uptr) - 2;     /* It is one more than the time */
++    if (left > data->skip)
++        left = data->skip;
++    data->skip = 0;
++    if (left <= 0)
++        return;
++    data->tpos -= left;
++    data->count -= left;
++    sim_cancel(uptr);
++    sim_activate(uptr, 1);
++}
++
  uint8  dasd_startio(UNIT *uptr) {
      DEVICE         *dptr = find_dev_from_unit(uptr);
      int            unit = (uptr - dptr->units);
-@@ -507,6 +548,7 @@
+@@ -430,6 +495,7 @@
+        }
+     }
+ 
++    dasd_catch_up(uptr);
+     /* Set up for command to start */
+     uptr->CMD &= ~(DK_INDEX|DK_NOEQ|DK_HIGH|DK_PARAM|DK_MSET|DK_DONE|DK_INDEX2);
+     if ((uptr->flags & UNIT_ATT) != 0) {
+@@ -454,6 +520,7 @@
+        return SNS_BSY;
+     }
+ 
++    dasd_catch_up(uptr);
+     sim_debug(DEBUG_CMD, dptr, "CMD unit=%d %02x\n", unit, cmd);
+     if ((uptr->flags & UNIT_ATT) == 0) {
+          if (cmd == 0) {
+@@ -507,6 +574,7 @@
      data->rec = data->klen = 0;
      data->rpos = data->count = data->dlen = 0;
      data->tstart = (uptr->CCH & 0xff) * data->tsize;
@@ -99,7 +139,7 @@
      rec = &data->cbuf[data->rpos + data->tstart];
      /* Skip forward until we reach pos */
      for (data->tpos = 0; data->tpos < pos; data->tpos++) {
-@@ -568,6 +610,22 @@
+@@ -568,6 +636,22 @@
       }
  }
  
@@ -122,7 +162,15 @@
  /* Handle processing of disk requests. */
  t_stat dasd_srv(UNIT * uptr)
  {
-@@ -666,18 +724,22 @@
+@@ -659,6 +743,7 @@
+        return SCPE_OK;
+     }
+ 
++    data->skip = 0;
+     state = data->state;
+     count = data->count;
+     /* Check if read or write command, if so grab correct cylinder */
+@@ -666,18 +751,22 @@
          uint32 tsize = data->tsize * disk_type[type].heads;
          if (uptr->CMD & DK_CYL_DIRTY) {
                sim_debug(DEBUG_DETAIL, dptr, "Save unit=%d cyl=%d %x\n", unit, data->ccyl, data->cpos);
@@ -150,7 +198,7 @@
      sim_debug(DEBUG_POS, dptr, "state unit=%d %02x %d\n", unit, state, data->tpos);
  
      rec = &data->cbuf[data->rpos + data->tstart];
-@@ -745,9 +807,10 @@
+@@ -745,9 +834,10 @@
  ntrack:
           uptr->CMD &= ~DK_SRCOK;
           data->tstart = data->tsize * (uptr->CCH & 0xff);
@@ -162,7 +210,30 @@
                   uptr->CCH |= DK_IDLE;
                   break;
               }
-@@ -1111,7 +1174,7 @@
+@@ -832,7 +922,21 @@
+              data->state = DK_POS_AM;
+              sim_activate(uptr, 10);
+          } else {
+-             sim_activate(uptr, 1);
++             /* Nothing happens until the end of the record without a command,
++                or with one that waits for the next count */
++             if (data->count != 0 && (cmd == 0 || ((uptr->CMD & DK_PARAM) == 0 &&
++                  (cmd == DK_SRCH_IDEQ || cmd == DK_SRCH_IDGT || cmd == DK_SRCH_IDGE ||
++                   cmd == DK_RD_CNT)))) {
++                 i = data->dlen - data->count - 1;
++                 if (i > (int)data->tsize - 1 - data->tpos)
++                     i = (int)data->tsize - 1 - data->tpos;
++                 if (i > 0) {
++                     data->skip = i;
++                     data->tpos += i;
++                     data->count += i;
++                 }
++             }
++             sim_activate(uptr, 1 + data->skip);
+          }
+          break;
+     case DK_POS_AM:                /* Beginning of record */
+@@ -1111,7 +1215,7 @@
           }
  
           /* Check if seek valid */
@@ -171,7 +242,7 @@
                    || hd >= disk_type[type].heads)  {
               uptr->LCMD = cmd;
               uptr->CMD &= ~(0xff);
-@@ -1201,6 +1264,10 @@
+@@ -1201,6 +1305,10 @@
           if (disk_type[type].dev_type >= 0x30) {
               /* Clear bits which have no meaning in simulator */
               ch &= 0xFC;
@@ -182,7 +253,7 @@
           }
           if ((ch & ~(DK_MSK_SK|DK_MSK_WRT)) != 0) {
               sim_debug(DEBUG_DETAIL, dptr, "setmsk inv\n");
-@@ -1667,6 +1734,7 @@
+@@ -1667,6 +1775,7 @@
               }
               *da = ch;
               uptr->CMD |= DK_CYL_DIRTY;
@@ -190,7 +261,7 @@
               if (count == 4) {
                    uint8 *dax = &data->cbuf[data->tstart];
                    ch = 0;
-@@ -1884,6 +1952,7 @@
+@@ -1884,6 +1993,7 @@
                     ch |= 0x80; /* Set overflow flag */
               *da = ch;
               uptr->CMD |= DK_CYL_DIRTY;
@@ -198,7 +269,7 @@
               if (state == DK_POS_CNT && count == 7) {
                   if (cmd == DK_WR_SCKD)
                       rec[0] |= 0x80; /* Set overflow flag */
-@@ -1930,6 +1999,7 @@
+@@ -1930,6 +2040,7 @@
                   uptr->LCMD = cmd;
                   uptr->CMD &= ~(0xff|DK_PARAM|DK_INDEX|DK_INDEX2);
                   uptr->CMD |= DK_CYL_DIRTY;
@@ -206,7 +277,7 @@
                   chan_end(addr, SNS_CHNEND|SNS_DEVEND);
               } else {
                   uptr->SNS |= SNS_CMDREJ | (SNS_INVSEQ << 8) | (0 << 28) | (2 << 24);
-@@ -2040,6 +2110,7 @@
+@@ -2040,6 +2151,7 @@
          uptr->up7 = (void *)data;
          tsize = hdr.tracksize * hdr.heads;
          data->tsize = hdr.tracksize;
@@ -214,7 +285,7 @@
          if ((data->cbuf = (uint8 *)calloc(tsize, sizeof(uint8))) == 0)
              return 1;
          for (cyl = 0; cyl <= disk_type[type].cyl; cyl++) {
-@@ -2123,6 +2194,43 @@
+@@ -2123,6 +2235,43 @@
          return 0;
      } else
          return 1;
@@ -258,7 +329,7 @@
  }
  
  t_stat
-@@ -2137,6 +2245,7 @@
+@@ -2137,6 +2286,7 @@
      uint32              tsize;
      size_t              isize;
      size_t              dsize;
@@ -266,7 +337,7 @@
  
      if ((r = attach_unit(uptr, file)) != SCPE_OK)
         return r;
-@@ -2156,9 +2265,12 @@
+@@ -2156,9 +2306,12 @@
               hdr.heads, hdr.tracksize, hdr.devtype, hdr.fileseq, hdr.highcyl);
      for (i = 0; disk_type[i].name != 0; i++) {
           tsize = (disk_type[i].bpt | 0x1ff) + 1;
@@ -281,7 +352,7 @@
               if (GET_TYPE(uptr->flags) != i) {
                    /* Ask if we should change */
                    fprintf(stderr, "Wrong type %s\r\n", disk_type[i].name);
-@@ -2182,12 +2294,13 @@
+@@ -2182,12 +2335,13 @@
      uptr->up7 = (void *)data;
      tsize = hdr.tracksize * hdr.heads;
      data->tsize = hdr.tracksize;
@@ -298,7 +369,7 @@
      data->cpos = sizeof(struct dasd_header);
      data->ccyl = 0;
      set_devattn(addr, SNS_DEVEND);
-@@ -2204,10 +2317,7 @@
+@@ -2204,10 +2358,7 @@
      int                 cmd = uptr->CMD & 0x7f;
  
      if (uptr->CMD & DK_CYL_DIRTY) {
@@ -310,24 +381,3 @@
      }
      if (cmd != 0)
           chan_end(addr, SNS_CHNEND|SNS_DEVEND);
---- a/IBM360/ibm360_sys.c
-+++ b/IBM360/ibm360_sys.c
-@@ -81,6 +81,18 @@
-        &dde_dev,
- #if NUM_DEVS_DASD > 5
-        &ddf_dev,
-+#if NUM_DEVS_DASD > 6
-+       &ddg_dev,
-+       &ddh_dev,
-+       &ddi_dev,
-+       &ddj_dev,
-+       &ddk_dev,
-+       &ddl_dev,
-+       &ddm_dev,
-+       &ddn_dev,
-+       &ddo_dev,
-+       &ddp_dev,
-+#endif
- #endif
- #endif
- #endif

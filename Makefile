@@ -105,10 +105,10 @@ src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 # Circle's own %.o: %.c (Rules.mk) would otherwise be tried first (make
 # 3.81, macOS's, takes the first rule that matches).
 SIMS_HEADERS := $(wildcard $(SIMS)/*.h) $(wildcard $(SIMS)/IBM360/*.h)
-$(SIMS_OBJS): $(BUILD)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS)
+$(SIMS_OBJS): $(BUILD)/sims/%.o: $(SIMS)/IBM360/%.c $(SIMS_HEADERS) src/port/notrace.h
 	@mkdir -p $(dir $@)
 	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) -c -o $@ $<
+	@$(CC) $(CFLAGS) $(SIMS_CFLAGS) $(SIMS_NOTRACE) -c -o $@ $<
 
 $(SIMS_GLUE_OBJS): $(BUILD)/glue/%.o: src/port/%.c $(SIMS_HEADERS) $(wildcard src/port/*.h) src/host.h
 	@mkdir -p $(dir $@)
@@ -132,7 +132,7 @@ $(ZLIB_LIB): $(ZLIB_OBJS)
 	@$(AR) cr $@ $(ZLIB_OBJS)
 
 src/update/%.o src/update/%.d: CFLAGS += -std=gnu11 -I $(ZLIB)
-src/port/tapefile.o src/port/tapefile.d: CFLAGS += -I $(ZLIB)
+src/port/tapefile.o src/port/tapefile.d src/port/cckd.o src/port/cckd.d: CFLAGS += -I $(ZLIB)
 
 # The web UI's pages are compiled in. Regenerate them when they change, or
 # when the Update page's settings (updater.cfg) or its list of official

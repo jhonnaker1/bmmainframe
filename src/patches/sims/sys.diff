@@ -1,0 +1,21 @@
+--- a/IBM360/ibm360_sys.c
++++ b/IBM360/ibm360_sys.c
+@@ -81,6 +81,18 @@
+        &dde_dev,
+ #if NUM_DEVS_DASD > 5
+        &ddf_dev,
++#if NUM_DEVS_DASD > 6
++       &ddg_dev,
++       &ddh_dev,
++       &ddi_dev,
++       &ddj_dev,
++       &ddk_dev,
++       &ddl_dev,
++       &ddm_dev,
++       &ddn_dev,
++       &ddo_dev,
++       &ddp_dev,
++#endif
+ #endif
+ #endif
+ #endif

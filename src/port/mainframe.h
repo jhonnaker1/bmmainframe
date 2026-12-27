@@ -97,6 +97,15 @@ int mf_empty_drive(void);
    it did that to since the last call, with the tape's file in PATH, or -1. */
 int mf_unloaded(char path[MF_PATH]);
 
+/* Jobs can give Hercules's console commands (its DIAGNOSE 8). The ones for
+   tapes are done:
+     devinit 480 NAME.aws [ro]     puts a tape on a drive
+     devinit 480 *                 takes it off
+   for files in the system's folder, or this one. What came of a command since
+   the last call, for the user, or NULL. */
+void mf_set_tape_folder(const char *path);
+const char *mf_command_done(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -5,7 +5,7 @@
  * chunks, with a header of six bytes: the chunk's length, the length of the
  * chunk before (both with the low byte first), and two bytes of flags. A tape
  * mark is a header alone. A HET file is the same with its blocks compressed,
- * by zlib here; bzip2, which Hercules can use too, is refused.
+ * by zlib or bzip2; here new ones always by zlib, also on a tape with others.
  *
  * This file is part of BMMainframe, a bare metal IBM System/370 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "bunzip2.h"
 #include "tapefile.h"
 #include "term3270.h"
 #include "zlib.h"
@@ -29,6 +30,7 @@
 #define LAST   0x20
 #define PACKED 0x03
 #define ZLIB   0x01
+#define BZIP2  0x02
 #define BUSTECH 0x80
 
 #define PACKED_SIZE (TAPE_BLOCK + 1024)
@@ -121,6 +123,14 @@ enum tape_result tape_read(struct tape *t, uint8_t *data, unsigned *n)
 		if (data == NULL)
 			return TAPE_OK;
 		if (uncompress(data, &size, t->packed, length) != Z_OK)
+			return TAPE_BAD;
+		*n = (unsigned) size;
+	} else if ((flags & PACKED) == BZIP2) {
+		long size;
+		if (data == NULL)
+			return TAPE_OK;
+		size = bunzip2(t->packed, length, data, TAPE_BLOCK);
+		if (size < 0)
 			return TAPE_BAD;
 		*n = (unsigned) size;
 	} else if ((flags & PACKED) != 0 || length > TAPE_BLOCK) {
@@ -259,11 +269,7 @@ const char *tape_open(struct tape *t, const char *path, int *read_only)
 		tape_close(t);
 		return "not a tape (.aws or .het)";
 	}
-	if (r == TAPE_OK && (h.flags & PACKED) > ZLIB) {
-		tape_close(t);
-		return "compressed with bzip2: make it again with zlib (hetupd -z)";
-	}
-	t->compress = is_het(path) || (r == TAPE_OK && (h.flags & PACKED) == ZLIB);
+	t->compress = is_het(path) || (r == TAPE_OK && (h.flags & PACKED) != 0);
 	return NULL;
 }
 

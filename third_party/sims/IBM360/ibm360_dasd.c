@@ -195,6 +195,7 @@ struct dasd_t
      uint8              ovfl;    /* Current record overflow record */
      uint16             count;   /* Remaining in current operation */
      int                rcount;  /* Number of rotations without command */
+     int                skip;    /* Bytes passed in the event being waited for */
      uint8              dirty[256]; /* Tracks of cylinder to be written */
      int                cyls;    /* Cylinders in the image */
      uint8              have[256]; /* Tracks of cylinder read from the file */
@@ -451,6 +452,29 @@ DASD_DEVICE(ddo_dev, ddo_unit, ddo_dib, "DO", 0x380);
 DASD_DEVICE(ddp_dev, ddp_unit, ddp_dib, "DP", 0x388);
 #endif
 
+/* The rest of a record that no command wants passes in one event instead of
+   one for each byte. When a command comes meanwhile, the disk is put back to
+   where it has really come to. */
+static void
+dasd_catch_up(UNIT *uptr)
+{
+    struct dasd_t  *data = (struct dasd_t *)(uptr->up7);
+    int             left;
+
+    if ((uptr->flags & UNIT_ATT) == 0 || data == NULL || data->skip == 0)
+        return;
+    left = sim_activate_time(uptr) - 2;     /* It is one more than the time */
+    if (left > data->skip)
+        left = data->skip;
+    data->skip = 0;
+    if (left <= 0)
+        return;
+    data->tpos -= left;
+    data->count -= left;
+    sim_cancel(uptr);
+    sim_activate(uptr, 1);
+}
+
 uint8  dasd_startio(UNIT *uptr) {
     DEVICE         *dptr = find_dev_from_unit(uptr);
     int            unit = (uptr - dptr->units);
@@ -471,6 +495,7 @@ uint8  dasd_startio(UNIT *uptr) {
        }
     }
 
+    dasd_catch_up(uptr);
     /* Set up for command to start */
     uptr->CMD &= ~(DK_INDEX|DK_NOEQ|DK_HIGH|DK_PARAM|DK_MSET|DK_DONE|DK_INDEX2);
     if ((uptr->flags & UNIT_ATT) != 0) {
@@ -495,6 +520,7 @@ uint8  dasd_startcmd(UNIT *uptr,  uint8 cmd) {
        return SNS_BSY;
     }
 
+    dasd_catch_up(uptr);
     sim_debug(DEBUG_CMD, dptr, "CMD unit=%d %02x\n", unit, cmd);
     if ((uptr->flags & UNIT_ATT) == 0) {
          if (cmd == 0) {
@@ -717,6 +743,7 @@ sns_end:
        return SCPE_OK;
     }
 
+    data->skip = 0;
     state = data->state;
     count = data->count;
     /* Check if read or write command, if so grab correct cylinder */
@@ -895,7 +922,21 @@ ntrack:
              data->state = DK_POS_AM;
              sim_activate(uptr, 10);
          } else {
-             sim_activate(uptr, 1);
+             /* Nothing happens until the end of the record without a command,
+                or with one that waits for the next count */
+             if (data->count != 0 && (cmd == 0 || ((uptr->CMD & DK_PARAM) == 0 &&
+                  (cmd == DK_SRCH_IDEQ || cmd == DK_SRCH_IDGT || cmd == DK_SRCH_IDGE ||
+                   cmd == DK_RD_CNT)))) {
+                 i = data->dlen - data->count - 1;
+                 if (i > (int)data->tsize - 1 - data->tpos)
+                     i = (int)data->tsize - 1 - data->tpos;
+                 if (i > 0) {
+                     data->skip = i;
+                     data->tpos += i;
+                     data->count += i;
+                 }
+             }
+             sim_activate(uptr, 1 + data->skip);
          }
          break;
     case DK_POS_AM:                /* Beginning of record */

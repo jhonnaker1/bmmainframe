@@ -28,7 +28,7 @@ not there.
   configuration file
 - **Tapes** (Hercules's `.het` and `.aws`), mounted from the menu or a browser
 - **Shuts MVS down** by itself from the menu, and then the Pi
-- Hercules's uncompressed disk images (CKD), read and written on the SD card
+- Hercules's disk images, compressed (CCKD) or not (CKD), read and written on the SD card
 - **Four 3270 terminals on the screen** (Ctrl+F1 to Ctrl+F4), one of them the
   operator's console, with x3270's font, in a 3278's green, a 3279's colours,
   amber or white
@@ -42,7 +42,7 @@ not there.
 ## An operating system
 
 BMMainframe comes without one: see [docs/MAINFRAMES.txt](docs/MAINFRAMES.txt) for
-what to get and how to put it on the card. Disk images have to be uncompressed.
+what to get and how to put it on the card. (0.1.0 only reads uncompressed disk images.)
 
 The easiest is TK5, a ready made MVS 3.8j:
 [docs/INSTALLING_TK5.md](docs/INSTALLING_TK5.md) goes from the download to the logon.

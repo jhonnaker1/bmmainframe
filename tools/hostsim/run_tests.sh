@@ -434,10 +434,27 @@ if "$HERE/build/diskcache_test" > "$OUT/diskcache.txt" 2>&1; then
 else
     fail diskcache "wrong (see out/diskcache.txt)"
 fi
+if "$HERE/build/cckd_test" > "$OUT/cckd.txt" 2>&1; then
+    pass "compressed disks: read, written, and whole when switched off at any moment"
+else
+    fail cckd "$(tail -1 "$OUT/cckd.txt")"
+fi
 if "$HERE/build/tapefile_test" "$OUT/tapefile" > "$OUT/tapefile/log.txt" 2>&1; then
     pass "tapefile: writing .aws and .het, reading both ways"
 else
     fail tapefile "$(head -1 "$OUT/tapefile/log.txt")"
+fi
+# Compressed with bzip2, as Hercules can. It is read like the tape it is from.
+"$HERE/build/tapefile_test" -m "$OUT/tapefile/plain.aws" PLAIN1
+python3 "$HERE/bzip2_tape.py" "$OUT/tapefile/bz.het" "$OUT/tapefile/plain.aws"
+python3 "$HERE/bzip2_tape.py" "$OUT/tapefile/cards.het" CARDS1 "SOME CARDS"
+"$HERE/build/tapefile_test" -d "$OUT/tapefile/plain.aws" > "$OUT/tapefile/plain.txt"
+if "$HERE/build/tapefile_test" -d "$OUT/tapefile/bz.het" | cmp -s - "$OUT/tapefile/plain.txt" \
+    && "$HERE/build/tapefile_test" -d "$OUT/tapefile/cards.het" | grep -q "^8000 " \
+    && [ "$("$HERE/build/tapefile_test" -v "$OUT/tapefile/cards.het")" = CARDS1 ]; then
+    pass "tapefile: reading tapes compressed with bzip2"
+else
+    fail tapefile "a tape compressed with bzip2 can't be read"
 fi
 # The web UI puts one on the drive; the menu (Tape Drives, one down; with one
 # drive that is its menu) makes a new one there, and takes it off.
@@ -527,8 +544,12 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
     # The tape job, by a user who may use TK5.
     sed 's|^//BMMFTAPE JOB .*|//BMMFTAPE JOB (1),TEST,CLASS=A,MSGCLASS=A,USER=HERC01,\
 // PASSWORD=CUL8TR|' "$HERE/tape.jcl" > "$OUT/tk5/jobs/tape.jcl"
+    # A job that mounts its own tape, from the card's folder of tapes.
+    mkdir -p "$OUT/tk5/tapes"
+    python3 "$HERE/bzip2_tape.py" "$OUT/tk5/tapes/BZTAPE.HET" BZTAPE "FROM A TAPE THE JOB MOUNTED"
+    cp "$HERE/tapecmd.jcl" "$OUT/tk5/jobs/"
     # It is shut down as the menu does it.
-    BMMAINFRAME_DISCARD=$OUT/tk5/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5 60 "tn3270=0" "0 wait IEA101A\\n+5 type \\\\n\\n+3700 run ./jobs/tk5.jcl\\n+5 tape 480 tape.het 1 BMMF01\\n+200 run ./jobs/tape.jcl\\n+2345 shutdown\\n+3400 text\\n+3400 text\\n+3400 text\\n+1 quit\\n" &
+    BMMAINFRAME_DISCARD=$OUT/tk5/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5 60 "tn3270=0" "0 wait IEA101A\\n+5 type \\\\n\\n+3700 run ./jobs/tk5.jcl\\n+5 tape 480 tape.het 1 BMMF01\\n+200 run ./jobs/tape.jcl\\n+1500 run ./jobs/tapecmd.jcl\\n+845 shutdown\\n+3400 text\\n+3400 text\\n+3400 text\\n+1 quit\\n" &
     TK5=$!
 fi
 for t in $GROUPS_RUN; do
@@ -648,6 +669,13 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
         pass "tk5: no disk command is refused"
     fi
     check_log tk5 "Hercules, not done: DEVLIST" "a command for Hercules"
+    check_log tk5 "A job put on tape drive 480: BZTAPE.HET" "a job mounts its tape"
+    if [ "$(cat "$OUT"/tk5/discard/prt* | grep -ac "FROM A TAPE THE JOB MOUNTED")" -eq 100 ]; then
+        pass "tk5: and reads it, compressed with bzip2"
+    else
+        fail tk5 "the job doesn't read the tape it mounted"
+    fi
+    check_log tk5 "secret.aws: not in the system's folder" "but no file outside of the system's folder"
     check_log tk5 "stopped, PSW 000A0000 00000CCC" "shutting down"
 fi
 

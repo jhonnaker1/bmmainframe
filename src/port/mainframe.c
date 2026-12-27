@@ -29,6 +29,7 @@
 #include "sim_card.h"
 
 #include "../host.h"
+#include "cckd.h"
 #include "console.h"
 #include "mainframe.h"
 #include "newdisk.h"
@@ -57,6 +58,10 @@ static struct mf_device devices[MF_DEVICES];
 static UNIT *units[MF_DEVICES];
 static UNIT *places[MF_DEVICES];       /* a missing disk's drive */
 static int device_n;
+static char system_config[MF_PATH];
+/* What a job's command for Hercules did (mf_command_done()). */
+static char tape_folder[MF_PATH], done_text[160];
+static int command_done;
 static unsigned memory_mb = 8, ipl_from;
 static int is_on;
 static enum mf_state state;
@@ -135,11 +140,12 @@ static unsigned little(const unsigned char *p)
 
 static const char *attach_disk(UNIT *u, const char *path)
 {
-	unsigned char head[24];
+	unsigned char head[CCKD_HEADERS];
 	FILE *f = fopen(path, "rb");
 	struct stat st;
 	unsigned cylinders, size;
-	int i;
+	const char *why;
+	int i, kind;
 	size_t n;
 	if (f == NULL)
 		return "file not found";
@@ -147,14 +153,16 @@ static const char *attach_disk(UNIT *u, const char *path)
 	fclose(f);
 	if (n != sizeof head || stat(path, &st) != 0)
 		return "can't be read";
-	if (memcmp(head, "CKD_C370", 8) == 0)
-		return "compressed: convert it with Hercules's dasdcopy";
-	if (memcmp(head, "CKD_P370", 8) != 0)
+	kind = cckd_look(head, &cylinders, &why);
+	if (kind < 0)
+		return why;
+	if (kind == 0 && memcmp(head, "CKD_P370", 8) != 0)
 		return "not a disk image";
 	size = little(head + 8) * little(head + 12);
 	if (size == 0)
 		return "not a disk image";
-	cylinders = (unsigned) ((st.st_size - 512) / size);
+	if (kind == 0)
+		cylinders = (unsigned) ((st.st_size - 512) / size);
 	for (i = 0; disk_types[i].type != NULL; i++)
 		if (disk_types[i].code == head[16] && cylinders > 0 && cylinders <= disk_types[i].cylinders)
 			break;
@@ -162,7 +170,10 @@ static const char *attach_disk(UNIT *u, const char *path)
 		return "not a size that is emulated";
 	if (dasd_set_type(u, 0, disk_types[i].type, NULL) != SCPE_OK)
 		return "not a type that is emulated";
-	return find_dev_from_unit(u)->attach(u, path) == SCPE_OK ? NULL : "can't be used";
+	simh_file_problem = NULL;
+	if (find_dev_from_unit(u)->attach(u, path) == SCPE_OK)
+		return NULL;
+	return simh_file_problem != NULL ? simh_file_problem : "can't be used";
 }
 
 /* ---- The configuration ------------------------------------------------------------ */
@@ -381,6 +392,8 @@ int mf_power_on(const char *config, char *error, unsigned size)
 	mf_power_off();
 	if (read_config(config, error, size) != 0)
 		return -1;
+	snprintf(system_config, sizeof system_config, "%s", config);
+	command_done = FALSE;
 	all_off();
 	memset(units, 0, sizeof units);
 	memset(places, 0, sizeof places);
@@ -575,7 +588,7 @@ int mf_save(void)
 			continue;
 		if (devices[i].kind == MF_DISK && dasd_save(u) < 0)
 			bad = TRUE;
-		if (fflush(u->fileref) != 0)
+		if (simh_save_file(u->fileref) != 0)
 			bad = TRUE;
 	}
 	return bad ? -1 : 0;
@@ -707,6 +720,93 @@ int mf_unloaded(char path[MF_PATH])
 		}
 	}
 	return -1;
+}
+
+/* ---- Commands for Hercules --------------------------------------------------------------- */
+
+
+void mf_set_tape_folder(const char *path)
+{
+	snprintf(tape_folder, sizeof tape_folder, "%s", path);
+}
+
+const char *mf_command_done(void)
+{
+	if (!command_done)
+		return NULL;
+	command_done = FALSE;
+	return done_text;
+}
+
+/* A job's tape: only a name inside the system's folder will do, or in the
+   card's folder of tapes. */
+static const char *command_mount(int n, char *name, int ring)
+{
+	char path[MF_PATH], *p;
+	const char *dot = strrchr(name, '.'), *why;
+	int before = devices[n].ring;
+	for (p = name; *p != '\0'; p++)
+		if (*p == '\\')
+			*p = '/';
+	if (name[0] == '/' || strchr(name, ':') != NULL || strstr(name, "..") != NULL)
+		return "not in the system's folder";
+	if (dot == NULL || (strcasecmp(dot, ".aws") != 0 && strcasecmp(dot, ".het") != 0))
+		return "not a tape (.aws or .het)";
+	find_file(path, system_config, name);
+	if (!is_file(path) && tape_folder[0] != '\0') {
+		const char *slash = strrchr(name, '/');
+		snprintf(path, sizeof path, "%s/%s", tape_folder, slash != NULL ? slash + 1 : name);
+	}
+	devices[n].ring = ring;
+	why = mf_mount(n, path);
+	devices[n].ring = before;
+	return why;
+}
+
+/* DIAGNOSE 8 (ibm360_cpu.c). */
+void sim_command(const char *text, char *answer, unsigned size)
+{
+	char line[256], *word[8], *p;
+	const char *why = NULL;
+	int words = 0, n, i, ring = TRUE;
+	unsigned address;
+	answer[0] = '\0';
+	snprintf(line, sizeof line, "%s", text);
+	for (p = strtok(line, " "); p != NULL && words < 8; p = strtok(NULL, " "))
+		word[words++] = p;
+	if (words < 2 || strcasecmp(word[0], "devinit") != 0) {
+		printf("Command for Hercules, not done: %s\n", text);
+		return;
+	}
+	address = (unsigned) strtoul(word[1], &p, 16);
+	for (n = 0; n < device_n && (*p != '\0' || devices[n].address != address || drive(n) == NULL); n++)
+		;
+	if (n == device_n) {
+		printf("Command for Hercules, not done: %s\n", text);
+		snprintf(answer, size, "%.20s is not a tape drive here", word[1]);
+		return;
+	}
+	for (i = 3; i < words; i++)
+		if (strcasecmp(word[i], "ro") == 0 || strcasecmp(word[i], "noring") == 0
+		    || strncasecmp(word[i], "readonly=1", 10) == 0)
+			ring = FALSE;
+	if (words == 2) {
+		printf("Command for Hercules, not done: %s\n", text);
+		snprintf(answer, size, "Which file?");
+		return;
+	}
+	if (strcmp(word[2], "*") == 0) {
+		mf_unmount(n);
+		snprintf(done_text, sizeof done_text, "A job emptied tape drive %03X", address);
+	} else {
+		why = command_mount(n, word[2], ring);
+		if (why == NULL)
+			snprintf(done_text, sizeof done_text, "A job put on tape drive %03X: %.60s", address, word[2]);
+		else
+			snprintf(done_text, sizeof done_text, "For drive %03X, %.60s: %s", address, word[2], why);
+	}
+	command_done = TRUE;
+	snprintf(answer, size, "%s", done_text);
 }
 
 /* ---- Cards ------------------------------------------------------------------------------- */

@@ -3,15 +3,19 @@
 MVS 3.8j Turnkey 5 (TK5) is a ready made MVS system with TSO, ISPF, compilers and
 many other programs, put together by Rob Prins from the work of many people. It is
 the easiest way to have MVS on BMMainframe. It is made for the Hercules emulator on a
-PC, so its disks have to be converted once, on a computer. That takes a few minutes.
+PC; BMMainframe uses it as it is.
+
+> **BMMainframe 0.1.0** can't read TK5's compressed disks. With it, do
+> [Converting the disks](#converting-the-disks-for-bmmainframe-010) after step 1, and
+> copy the folder that makes. Later versions don't need that.
 
 BMMainframe doesn't include TK5: you download it from its own site.
 
 ## What you need
 
 - A Raspberry Pi 4 or 5 with BMMainframe on its SD card
-  (see [INSTALLATION.md](INSTALLATION.md)), 16 GB or larger
-- A computer with Windows, Linux or macOS, and about 13 GB free on it
+  (see [INSTALLATION.md](INSTALLATION.md)): 2 GB free on it
+- A computer, and about 2 GB free on it
 - A card reader
 
 ## 1. Download TK5
@@ -26,9 +30,91 @@ Extract the zip. It makes a folder `mvs-tk5`.
 If you have used this copy with Hercules, shut MVS down properly first. If you use
 shadow files, they have to be merged into the disks in Hercules.
 
-## 2. Convert the disks
+## 2. Copy it to the card
 
-TK5's 15 disks are compressed (CCKD), and BMMainframe reads uncompressed ones (CKD).
+Make a folder `tk5` in the card's `mainframe` folder, and copy three folders from
+`mvs-tk5` to it: `conf`, `local_conf` and `dasd`. It is 0.3 GB.
+
+    mainframe/tk5/conf/tk5.cnf
+    mainframe/tk5/local_conf/01
+    mainframe/tk5/dasd/tk5res.390
+    ...
+
+The disks get longer as TK5 is used, so leave some space on the card. The folders for
+what TK5 prints and punches (`prt`, `pch`, `log`) are made when it starts. Don't change
+the `.cnf` files. Eject the card before you take it out.
+
+If there are other systems on the card, choose TK5 with **Pause**, *Mainframe*,
+*System*, or add `system=tk5` to the line in `cmdline.txt`.
+
+## 3. Set the clock
+
+With a network, MVS gets the right date and time by itself; without one, set
+*Mainframe*, *Date without a Network*. TK5 adds an hour of its own to the time it is
+given, so choose a *Network*, *Time Zone* one hour behind yours: UTC-6 if you are at
+UTC-5.
+
+See [Networking and the web UI](USER_GUIDE.md#networking-and-the-web-ui) for turning
+the network on.
+
+## 4. Start it
+
+1. Switch the Pi on. The first screen is the operator's console.
+2. At `IEA101A SPECIFY SYSTEM PARAMETERS`, press **Enter**.
+3. Wait. TK5 starts everything by itself, in about two minutes, until the console says
+   `TK5 system initialization complete`.
+
+There are some messages about lines and networks that aren't active, and TK5's web and
+FTP servers end soon after they start. That is normal here: see
+[What doesn't work](#what-doesnt-work).
+
+## 5. Log on
+
+Press **Ctrl+F2** for the first TSO terminal. Ctrl+F3 and Ctrl+F4 are two more, and
+Ctrl+F1 goes back to the console.
+
+TK5's manual gives these users. HERC01 and HERC02 may do everything, HERC03 and HERC04
+are ordinary users:
+
+| User | Password |
+|---|---|
+| `HERC01`, `HERC02` | `CUL8TR` |
+| `HERC03`, `HERC04` | `PASS4U` |
+
+Everyone knows these passwords: change them if others can reach your network.
+
+`READY` appears twice before the ISPF menu. Press **Enter** at each; a command typed
+there can get lost. To log off, leave the menus with **F3** and type `logoff` at
+`READY`.
+
+To run a job, put a `.jcl` file in the card's `jobs` folder, and choose **Pause**,
+*Put a Job in the Card Reader*. What it prints is in `mainframe/tk5/prt` on the card.
+
+With the network on, up to four more people can use TK5 with a TN3270 program: see
+[Terminals over the network](USER_GUIDE.md#terminals-over-the-network).
+
+## 6. Shut it down
+
+**Always shut MVS down before you switch the Pi off.** Log off from TSO, then choose
+**Pause**, *Shut Down*, *Shut MVS Down, then Power Off*. It takes one to two minutes.
+If TK5 is still starting, BMMainframe waits for that to end first.
+
+[MAINFRAMES.txt](MAINFRAMES.txt) has the commands to do it by hand.
+
+## What doesn't work
+
+- TK5's FTP and web servers, and other programs that use TCP/IP: they need an
+  instruction that only Hercules has
+- Card readers that take jobs over the network (ports 3505 and 3506)
+- Communications controllers (3705, 2703), links between two systems, and TCAM's
+  terminals
+- 3287 terminal printers
+- Commands that a job gives to Hercules, but for those that mount a tape (`devinit`)
+
+## Converting the disks, for BMMainframe 0.1.0
+
+TK5's 15 disks are compressed (CCKD), and version 0.1.0 reads uncompressed ones (CKD). That
+takes 13 GB on the computer, and a card of 16 GB or larger.
 The program for it, `dasdcopy`, is part of Hercules, and TK5 has it for Windows and
 Linux. The commands below leave the original disks as they are, and put the converted
 ones in a new folder `tk5`, next to `mvs-tk5`.
@@ -83,102 +169,21 @@ what counts; the warning `Maximum cylinders supported is 65536` means nothing he
 
 A file that is much smaller is still compressed.
 
-## 3. Copy it to the card
-
-Copy the whole `tk5` folder into the card's `mainframe` folder:
-
-    mainframe/tk5/conf/tk5.cnf
-    mainframe/tk5/local_conf/01
-    mainframe/tk5/dasd/tk5res.390
-    ...
-
-This takes a while: it is 12 GB. The folders for what TK5 prints and punches (`prt`,
-`pch`, `log`) are made when it starts. Don't change the `.cnf` files. Eject the card
-before you take it out.
-
-If there are other systems on the card, choose TK5 with **Pause**, *Mainframe*,
-*System*, or add `system=tk5` to the line in `cmdline.txt`.
-
-## 4. Set the clock
-
-With a network, MVS gets the right date and time by itself; without one, set
-*Mainframe*, *Date without a Network*. TK5 adds an hour of its own to the time it is
-given, so choose a *Network*, *Time Zone* one hour behind yours: UTC-6 if you are at
-UTC-5.
-
-See [Networking and the web UI](USER_GUIDE.md#networking-and-the-web-ui) for turning
-the network on.
-
-## 5. Start it
-
-1. Switch the Pi on. The first screen is the operator's console.
-2. At `IEA101A SPECIFY SYSTEM PARAMETERS`, press **Enter**.
-3. Wait. TK5 starts everything by itself, in about two minutes, until the console says
-   `TK5 system initialization complete`.
-
-There are some messages about lines and networks that aren't active, and TK5's web and
-FTP servers end soon after they start. That is normal here: see
-[What doesn't work](#what-doesnt-work).
-
-## 6. Log on
-
-Press **Ctrl+F2** for the first TSO terminal. Ctrl+F3 and Ctrl+F4 are two more, and
-Ctrl+F1 goes back to the console.
-
-TK5's manual gives these users. HERC01 and HERC02 may do everything, HERC03 and HERC04
-are ordinary users:
-
-| User | Password |
-|---|---|
-| `HERC01`, `HERC02` | `CUL8TR` |
-| `HERC03`, `HERC04` | `PASS4U` |
-
-Everyone knows these passwords: change them if others can reach your network.
-
-`READY` appears twice before the ISPF menu. Press **Enter** at each; a command typed
-there can get lost. To log off, leave the menus with **F3** and type `logoff` at
-`READY`.
-
-To run a job, put a `.jcl` file in the card's `jobs` folder, and choose **Pause**,
-*Put a Job in the Card Reader*. What it prints is in `mainframe/tk5/prt` on the card.
-
-With the network on, up to four more people can use TK5 with a TN3270 program: see
-[Terminals over the network](USER_GUIDE.md#terminals-over-the-network).
-
-## 7. Shut it down
-
-**Always shut MVS down before you switch the Pi off.** Log off from TSO, then choose
-**Pause**, *Shut Down*, *Shut MVS Down, then Power Off*. It takes one to two minutes.
-If TK5 is still starting, BMMainframe waits for that to end first.
-
-[MAINFRAMES.txt](MAINFRAMES.txt) has the commands to do it by hand.
-
-## What doesn't work
-
-- TK5's FTP and web servers, and other programs that use TCP/IP: they need an
-  instruction that only Hercules has
-- Card readers that take jobs over the network (ports 3505 and 3506)
-- Communications controllers (3705, 2703), links between two systems, and TCAM's
-  terminals
-- 3287 terminal printers
-- Commands that a job gives to Hercules, to mount a tape for example: use
-  **Pause**, *Tape Drives*
-
 ## If something is wrong
 
 | What you see | What to do |
 |---|---|
 | No system is found | `tk5.cnf` has to be at `mainframe/tk5/conf/tk5.cnf`, not a folder deeper |
-| A disk is off | **Pause**, *Mainframe*, *Devices* says why. Usually it is still compressed, or its file is missing |
+| A disk is off | **Pause**, *Mainframe*, *Devices* says why. Usually its file is missing, or BMMainframe is 0.1.0 and it is still compressed |
 | `dasdcopy` isn't found | You aren't in the `mvs-tk5` folder, or in Windows it is PowerShell and not the Command Prompt |
 | `$HASP190` on the console, about a printer's setup | The 3211 printer asks this for each new form: `$s prt3` goes on |
-| MVS's time is an hour ahead | [Set the clock](#4-set-the-clock), then start MVS again |
+| MVS's time is an hour ahead | [Set the clock](#3-set-the-clock), then start MVS again |
 
 ## What was tested
 
-TK5 Update 6 (30 November 2026), from the zip above. Its disks were converted with the
-macOS steps on this page, and the result started, ran jobs, used tapes and shut down in
-BMMainframe's [PC simulator](SIMULATOR.md). TK5 also runs on a Raspberry Pi 5 and a
-Pi 4. The Windows and Linux commands use the programs that come with TK5 but haven't
-been tried: if one doesn't work, please
-[say so](https://github.com/jhonnaker1/bmmainframe/issues).
+TK5 Update 6 (30 November 2026), from the zip above, with its disks as they are and
+converted with the macOS steps on this page. Both started, ran jobs, used tapes and shut
+down in BMMainframe's [PC simulator](SIMULATOR.md). It also starts and shuts down on a
+Raspberry Pi 5 with its disks as they are, and runs on a Pi 5 and a Pi 4 with converted
+ones. The Windows and Linux commands use the programs that come with TK5 but haven't been
+tried: if one doesn't work, please [say so](https://github.com/jhonnaker1/bmmainframe/issues).

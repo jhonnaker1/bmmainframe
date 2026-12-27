@@ -27,8 +27,7 @@ did.
 
 A system is a folder in the card's `mainframe` folder: a Hercules configuration
 file (`.cnf`), in it or in a `conf` folder in it, and its disks. See
-[MAINFRAMES.txt](MAINFRAMES.txt) for what to get, what works and how to make the
-disk images uncompressed, which they have to be.
+[MAINFRAMES.txt](MAINFRAMES.txt) for what to get and what works.
 
 In `cmdline.txt`, `system=` with the folder's name does it too. If there are
 several `.cnf` files, the one with `MAINSIZE` in it is the system's.
@@ -175,6 +174,9 @@ USB stick. *Tape Drives* in the menu has the drives of the system's configuratio
   until you put it on. It counts from the next tape mounted. MVS asks for it with
   `IEC509A F`
 - **Unmount**: MVS takes a tape off itself when it is done with it
+
+A job can do it itself, with Hercules's command `devinit 480 NAME.aws`: see
+[MAINFRAMES.txt](MAINFRAMES.txt).
 
 In the web UI's Files page, clicking a tape mounts it on an empty drive, without a
 write ring. A system whose installation starts from a tape can be IPLed from it:
@@ -388,8 +390,11 @@ devices, devices coming and going, and network status. Choose where it goes with
 **"There is no system in the card's mainframe folder"**: a system is a folder in
 `mainframe` with a `.cnf` in it, or in its `conf` folder (see Systems).
 
-**A disk is off: "compressed"**: convert it with Hercules's `dasdcopy` (see
-[MAINFRAMES.txt](MAINFRAMES.txt)).
+**A disk is off: "compressed: convert it"**: BMMainframe 0.1.0 doesn't read compressed
+disks. Use a newer version, or convert it (see [MAINFRAMES.txt](MAINFRAMES.txt)).
+
+**A disk is off: "compressed, and damaged"**: check a copy of it on a computer, with
+Hercules's `cckdcdsk -f -3`.
 
 **The IPL stops with a wait state, or nothing appears**: look at *Mainframe*,
 *Devices* for a disk the system needs that is off, and at *IPL from*. Before

@@ -17,17 +17,21 @@ Each system is a folder here, in the card's mainframe folder, with
     mainframe/mvs38j/dasd/mvsres.3350
     ...
 
-The disks have to be uncompressed
----------------------------------
+Disks
+-----
 
-Hercules's disks are usually compressed (CCKD). BMMainframe needs them
-uncompressed (CKD), one file each. Hercules's dasdcopy, on a computer, makes
-one of the other:
+Hercules's disks can be as they are, compressed (CCKD) or not (CKD). A
+compressed one takes only as much of the card as is on it, and gets longer as
+more is written. A disk BMMainframe wrote to works in Hercules again, which
+first says that it was in use and puts its list of free space right.
+
+Not: shadow files (_1; start the system in Hercules, merge them, and shut it
+down properly), and the 64 bit kind (Hercules's cckd642ckd converts it).
+
+BMMainframe 0.1.0 needs disks uncompressed. Hercules's dasdcopy, on a computer,
+makes one: about 330 MB for a 3350, and 950 MB for a 3390.
 
     dasdcopy -o CKD mvsres.cckd mvsres.3350
-
-An uncompressed 3350 is about 330 MB, and a 3390 about 950 MB. If there are shadow files (_1), start the
-system in Hercules and merge them first, and shut it down properly.
 
 What works
 ----------
@@ -41,12 +45,12 @@ What works
   Cards      1442, 2501 and 3505 readers, with the cards in the .cnf, and jobs
              from the menu in the first one. 3525 punches
   Tapes      3410, 3411 and 3420 drives, up to 16, with Hercules's .het and
-             .aws tapes (see below). Not .het tapes compressed with bzip2
+             .aws tapes (see below)
   Lines      3705 and 2703 communications controllers: no
   TCP/IP     no: Hercules has an instruction of its own for it, which programs
              like TK5's web and FTP servers need. They end when they start.
-  Commands   that a program gives Hercules (DIAGNOSE 8) go in the log, and
-             aren't done
+  Commands   that a program gives Hercules (DIAGNOSE 8): those that mount
+             tapes (see below). Others go in the log, and aren't done
 
 The menu (Mainframe, Devices) lists what a system has and why a device is off.
 
@@ -67,6 +71,15 @@ it has done with it.
 A tape can only be written on with the write ring, as a real one: the menu
 mounts without, and MVS asks for it with IEC509A F. Mount the tape again with
 Write Ring on. noring in the .cnf is for a tape there that must not be written on.
+
+A job can mount a tape itself, with a program that gives Hercules commands. In
+TK5:
+
+    //MOUNT EXEC PGM=BSPHRCMD,PARM='DEVINIT 480 TAPES/MINE.AWS'
+
+The name is from the system's folder, and if it isn't there, the tape is looked
+for in the card's tapes folder. It can be written on unless RO comes after the
+name. DEVINIT 480 * takes a tape off.
 
 Blank disks
 -----------
@@ -98,7 +111,7 @@ docs/INSTALLING_TK5.md in BMMainframe's source has all the steps, from the
 download on: https://github.com/jhonnaker1/bmmainframe
 
 Copy its conf, local_conf and dasd folders to a folder here, tk5, with the
-disks (3390, 3380 and 3350) uncompressed: about 12 GB in all. Empty files in
+disks: 0.3 GB (for BMMainframe 0.1.0 uncompressed, 12 GB). Empty files in
 place of the shadow disks aren't needed.
 
     mainframe/tk5/conf/tk5.cnf

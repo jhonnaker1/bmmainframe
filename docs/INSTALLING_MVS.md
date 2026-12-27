@@ -279,8 +279,8 @@ Shut down.
 
 ## 6. The first start of the new system
 
-Put `syscpk.3350` in `dasd`, uncompressed (see [MAINFRAMES.txt](MAINFRAMES.txt)): MVS
-doesn't go on without it. Choose `4-mvs.cnf` and IPL from 150. The console is now a
+Put `syscpk.3350` in `dasd` (0.1.0 needs it uncompressed: see
+[MAINFRAMES.txt](MAINFRAMES.txt)): MVS doesn't go on without it. Choose `4-mvs.cnf` and IPL from 150. The console is now a
 3270.
 
 | It says                                | Answer                                         |
