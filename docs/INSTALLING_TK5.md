@@ -3,11 +3,12 @@
 MVS 3.8j Turnkey 5 (TK5) is a ready made MVS system with TSO, ISPF, compilers and
 many other programs, put together by Rob Prins from the work of many people. It is
 the easiest way to have MVS on BMMainframe. It is made for the Hercules emulator on a
-PC; BMMainframe uses it as it is.
+PC. **BMMainframe 0.2.0 and later use its compressed disks as they are**: there is nothing
+to convert, and TK5 takes 0.3 GB on the card.
 
-> **BMMainframe 0.1.0** can't read TK5's compressed disks. With it, do
-> [Converting the disks](#converting-the-disks-for-bmmainframe-010) after step 1, and
-> copy the folder that makes. Later versions don't need that.
+> **BMMainframe 0.1.0** can't read compressed disks. Update it, or do
+> [Converting the disks](#converting-the-disks-for-bmmainframe-010) after step 1 and
+> copy the folder that makes.
 
 BMMainframe doesn't include TK5: you download it from its own site.
 
@@ -43,6 +44,10 @@ Make a folder `tk5` in the card's `mainframe` folder, and copy three folders fro
 The disks get longer as TK5 is used, so leave some space on the card. The folders for
 what TK5 prints and punches (`prt`, `pch`, `log`) are made when it starts. Don't change
 the `.cnf` files. Eject the card before you take it out.
+
+If you converted TK5's disks for 0.1.0, they go on working, and what you saved in TK5 is
+on them. To change to the compressed ones, copy these folders to a new folder, such as
+`mainframe/tk5c`, and delete the old one when you no longer need what is on its disks.
 
 If there are other systems on the card, choose TK5 with **Pause**, *Mainframe*,
 *System*, or add `system=tk5` to the line in `cmdline.txt`.

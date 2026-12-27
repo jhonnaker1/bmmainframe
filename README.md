@@ -42,10 +42,13 @@ not there.
 ## An operating system
 
 BMMainframe comes without one: see [docs/MAINFRAMES.txt](docs/MAINFRAMES.txt) for
-what to get and how to put it on the card. (0.1.0 only reads uncompressed disk images.)
+what to get and how to put it on the card.
 
-The easiest is TK5, a ready made MVS 3.8j:
-[docs/INSTALLING_TK5.md](docs/INSTALLING_TK5.md) goes from the download to the logon.
+The easiest is TK5, a ready made MVS 3.8j. **Its compressed disks work as they are**,
+from BMMainframe 0.2.0 on: copy three folders of the download to the card, 0.3 GB, with
+nothing to convert. [docs/INSTALLING_TK5.md](docs/INSTALLING_TK5.md) goes from the
+download to the logon. (0.1.0 only reads uncompressed disk images.)
+
 Or build MVS 3.8j from IBM's tapes, as was done then: see
 [docs/INSTALLING_MVS.md](docs/INSTALLING_MVS.md).
 
