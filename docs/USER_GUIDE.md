@@ -148,7 +148,9 @@ The files are numbered, have the system's name, and are never overwritten.
 *Put a Job in the Card Reader* in the menu takes a text file from the card's
 `jobs` folder, or a USB stick, and puts it in the first card reader; the system
 reads it at once. The web UI's Files page does the same, and can edit jobs too.
-Several wait for each other. Lines longer than 80 characters are cut off. A reader
+Several wait for each other. A system can have a reader that takes jobs over the
+network too, as TK5 has: see [INSTALLING_TK5.md](INSTALLING_TK5.md#jobs-over-the-network).
+Lines longer than 80 characters are cut off. A reader
 whose file is in the configuration has those cards in it at power on.
 
 What the mainframe prints or punches is added to the files the configuration
@@ -176,7 +178,8 @@ USB stick. *Tape Drives* in the menu has the drives of the system's configuratio
 - **Unmount**: MVS takes a tape off itself when it is done with it
 
 A job can do it itself, with Hercules's command `devinit 480 NAME.aws`: see
-[MAINFRAMES.txt](MAINFRAMES.txt).
+[MAINFRAMES.txt](MAINFRAMES.txt), which also has the commands for card readers and
+printers.
 
 In the web UI's Files page, clicking a tape mounts it on an empty drive, without a
 write ring. A system whose installation starts from a tape can be IPLed from it:
@@ -363,6 +366,7 @@ edited from the web UI.
 | `tn3270`            | `0`, `1`                     | `1`      | Terminals over the network (Network, 3270 Terminals) |
 | `tn3270_port`       | 1 to 65535                   | `3270`   | Their port |
 | `tcpip`             | `0`, `1`                     | `1`      | TCP/IP for the mainframe's programs (Network, TCP/IP for Programs) |
+| `cardport`          | `0`, `1`                     | `1`      | Card readers on the network (Network, Jobs over the Network) |
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
 | `disk_activity`     | `0`, `1`                     | `1`      | The disk light (Video, Show Disk Activity) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |

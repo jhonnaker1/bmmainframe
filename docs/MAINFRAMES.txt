@@ -43,14 +43,15 @@ What works
   Typewriter 1052 and 3215 consoles: up to 2, after the 3270s
   Printers   1403 and 3211: what is printed goes in the file in the .cnf
   Cards      1442, 2501 and 3505 readers, with the cards in the .cnf, and jobs
-             from the menu in the first one. 3525 punches
+             from the menu in the first one, or over the network. 3525 punches
   Tapes      3410, 3411 and 3420 drives, up to 16, with Hercules's .het and
              .aws tapes (see below)
   Lines      3705 and 2703 communications controllers: no
   TCP/IP     for programs made for Hercules's instruction for it (X'75'), like
              TK5's web and FTP servers: TCP, not UDP
-  Commands   that a program gives Hercules (DIAGNOSE 8): those that mount
-             tapes (see below). Others go in the log, and aren't done
+  Commands   that a program gives Hercules (DIAGNOSE 8): devlist, and devinit
+             for tapes, readers, printers and punches (see below). Others go
+             in the log, and aren't done
 
 The menu (Mainframe, Devices) lists what a system has and why a device is off.
 
@@ -80,6 +81,34 @@ TK5:
 The name is from the system's folder, and if it isn't there, the tape is looked
 for in the card's tapes folder. It can be written on unless RO comes after the
 name. DEVINIT 480 * takes a tape off.
+
+Card readers, printers and punches
+----------------------------------
+
+A card reader can take its cards from the network, as TK5's does:
+
+    000C 3505 3505 sockdev ascii trunc eof
+
+A connection to port 3505 is a deck of text, or of EBCDIC cards of 80 bytes with
+ebcdic for ascii. Everyone on the network can send one, without a password.
+Network, Jobs over the Network in the menu switches it off. A reader with
+localhost:3506 is only for programs on the same computer, and stays closed.
+
+A job can put a deck in a reader, or set a printer or punch to another file:
+
+    //DECK  EXEC PGM=BSPHRCMD,PARM='DEVINIT 00C JCL/MINE.JCL'
+    //PRINT EXEC PGM=BSPHRCMD,PARM='DEVINIT 00E PRT/MONDAY.TXT'
+
+The names are from the system's folder, and a deck that isn't there is looked for in
+the card's jobs folder. With EBCDIC after the name, it is one of 80 byte cards. A
+printer's file has to end with .txt, .prt, .lst, .log, .out, .pch or .jcl, and can't be
+another device's. What is in it stays, and the printer goes on at its end. After the
+next start, the printer has the .cnf's file again.
+
+DEVLIST lists the devices and their files, DEVLIST 480 one of them, and DEVLIST
+DASD, TAPE, RDR, PRT, PCH, DSP, CON or a type like 3390 those. A program that asks for
+the answer gets it. BSPHRCMD doesn't: the list is in bmmainframe.log then, as it is on
+Hercules's console.
 
 Blank disks
 -----------

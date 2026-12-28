@@ -1,0 +1,157 @@
+--- a/include/circle/net/tcpconnection.h
++++ b/include/circle/net/tcpconnection.h
+@@ -137,6 +137,8 @@
+ 
+ private:
+ 	boolean m_bActiveOpen;
++	boolean m_bAccepted;			// passive open: Accept() has returned it
++	boolean m_bReleased;			// Close() was called, the handle is free
+ 	volatile TTCPState m_State;
+ 
+ 	volatile int m_nErrno;			// signalize error to the user
+--- a/lib/net/socket.cpp
++++ b/lib/net/socket.cpp
+@@ -234,6 +234,10 @@
+ 	{
+ 		pNewSocket = new CSocket (*this, hConnection);
+ 		assert (pNewSocket != 0);
++	}
++	else
++	{
++		m_pTransportLayer->Disconnect (hConnection);
+ 	}
+ 
+ 	// replace the returned connection with a new listening one
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -155,6 +155,8 @@
+ 				u16		 nOwnPort)
+ :	CNetConnection (pNetConfig, pNetworkLayer, rForeignIP, nForeignPort, nOwnPort, IPPROTO_TCP),
+ 	m_bActiveOpen (TRUE),
++	m_bAccepted (FALSE),
++	m_bReleased (FALSE),
+ 	m_State (TCPStateClosed),
+ 	m_nErrno (0),
+ 	m_TxQueue (TRUE),
+@@ -212,6 +214,8 @@
+ 				u16		 nOwnPort)
+ :	CNetConnection (pNetConfig, pNetworkLayer, nOwnPort, IPPROTO_TCP),
+ 	m_bActiveOpen (FALSE),
++	m_bAccepted (FALSE),
++	m_bReleased (FALSE),
+ 	m_State (TCPStateListen),
+ 	m_nErrno (0),
+ 	m_TxQueue (TRUE),
+@@ -327,22 +331,33 @@
+ 	case TCPStateClosed:
+ 	case TCPStateFinWait1:
+ 	case TCPStateFinWait2:
+-	case TCPStateCloseWait:
+ 	case TCPStateClosing:
+ 	case TCPStateLastAck:
+ 	case TCPStateTimeWait:
+ 		return -NET_ERROR_CONNECTION_RESET;
+ 
+ 	case TCPStateListen:
+-		m_Event.Clear ();
+-		m_Event.Wait ();
++		// goes back to LISTEN, if the connection is reset before we run
++		while (m_State == TCPStateListen)
++		{
++			m_Event.Clear ();
++			m_Event.Wait ();
++		}
++
++		if (m_nErrno < 0)
++		{
++			return m_nErrno;
++		}
+ 		break;
+ 
+ 	case TCPStateSynReceived:
+ 	case TCPStateEstablished:
++	case TCPStateCloseWait:		// what the other side has sent is still to be read
+ 		break;
+ 	}
+ 
++	m_bAccepted = TRUE;
++
+ 	assert (pForeignIP != 0);
+ 	pForeignIP->Set (m_ForeignIP);
+ 
+@@ -354,6 +369,8 @@
+ 
+ int CTCPConnection::Close (void)
+ {
++	m_bReleased = TRUE;
++
+ 	switch (m_State)
+ 	{
+ 	case TCPStateClosed:
+@@ -581,13 +598,20 @@
+ 
+ boolean CTCPConnection::IsConnected (void) const
+ {
+-	return     m_State > TCPStateSynSent
+-		&& m_State != TCPStateTimeWait;
++	return     (   m_State > TCPStateSynSent
++		    && m_State != TCPStateTimeWait)
++		|| (   m_State == TCPStateClosed	// Accept() has to report it
++		    && !m_bActiveOpen
++		    && !m_bAccepted
++		    && !m_bReleased);
+ }
+ 
+ boolean CTCPConnection::IsTerminated (void) const
+ {
+-	return m_State == TCPStateClosed;
++	// The handle must not be used again, before the socket has let go of it. It
++	// would close the connection of another socket then.
++	return     m_State == TCPStateClosed
++		&& m_bReleased;
+ }
+ 
+ void CTCPConnection::Process (void)
+@@ -754,7 +778,8 @@
+ 	TTCPHeader *pHeader = (TTCPHeader *) pPacket->GetPtr ();
+ 	assert (pHeader != 0);
+ 
+-	if (m_nOwnPort != be2le16 (pHeader->nDestPort))
++	if (   m_nOwnPort != be2le16 (pHeader->nDestPort)
++	    || m_State == TCPStateClosed)
+ 	{
+ 		return 0;
+ 	}
+@@ -1081,7 +1106,9 @@
+ 			{
+ 			case TCPStateSynReceived:
+ 				m_TxQueue.Flush ();
+-				if (!m_bActiveOpen)
++				if (   !m_bActiveOpen
++				    && !m_bAccepted
++				    && !m_bReleased)
+ 				{
+ 					NEW_STATE (TCPStateListen);
+ 
+@@ -1142,7 +1169,9 @@
+ 		{
+ 			// RFC 1122 section 4.2.2.20 (e)
+ 			if (   m_State == TCPStateSynReceived
+-			    && !m_bActiveOpen)
++			    && !m_bActiveOpen
++			    && !m_bAccepted
++			    && !m_bReleased)
+ 			{
+ 				NEW_STATE (TCPStateListen);
+ 
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -265,6 +265,8 @@
+ 	int nResult = ((CNetConnection *) m_pConnection[i])->Connect ();
+ 	if (nResult < 0)
+ 	{
++		((CNetConnection *) m_pConnection[i])->Close ();	// nobody gets the handle
++
+ 		return nResult;
+ 	}
+ 	

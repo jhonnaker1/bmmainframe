@@ -35,7 +35,8 @@ not there.
 - **More terminals over the network**: x3270 and other TN3270 programs
 - **TCP/IP** for the mainframe's programs: TK5's web and FTP servers work
 - Jobs from the card or a USB stick go in the card reader (F12 is a PF key, so
-  the menu is on **Pause**), or from a browser; the printers' output is in files
+  the menu is on **Pause**), from a browser or over the network; the printers' output
+  is in files
 - It IPLs by itself at power on, with the date and time from the network
 - Several systems on one card, and profiles to switch between them
 - Screen captures, a web UI for the card's files, and an updater
@@ -103,6 +104,7 @@ src/port/mainframe.c       The configuration, devices and operator's panel
 src/port/simh.c            What the simulator needs of SIMH: events, clock, files
 src/port/term3270.c        A 3270 terminal
 src/port/terminals.c       The terminals on the screen and on the network
+src/port/cardport.c        Card readers on the network
 src/port/screen.c          The terminal's picture, and its status line
 src/port/input.c           The keyboard as a 3270's
 src/port/platform.c        The front end: the main loop, settings, web UI requests

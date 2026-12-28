@@ -56,6 +56,15 @@ int simh_save_file(FILE *f);
 /* Why a disk's file couldn't be attached, or NULL. */
 extern const char *simh_file_problem;
 
+/* The cards for the next reader's attach, which takes them over, instead of a
+   file (mainframe.h's cards); and what they, or a file's, are. */
+struct card_chunk;
+void simh_next_cards(struct card_chunk *first, int format);
+/* What a printer or punch writes goes on in another file, at its end. Returns 0,
+   or -1 and nothing has changed. */
+struct UNIT;
+int simh_change_output(struct UNIT *u, const char *name);
+
 /* A terminal is switched on, or off. */
 void simh_line_connect(int line);
 void simh_line_hangup(int line);

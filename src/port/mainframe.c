@@ -61,7 +61,7 @@ static UNIT *places[MF_DEVICES];       /* a missing disk's drive */
 static int device_n;
 static char system_config[MF_PATH];
 /* What a job's command for Hercules did (mf_command_done()). */
-static char tape_folder[MF_PATH], done_text[160];
+static char tape_folder[MF_PATH], job_folder[MF_PATH], done_text[160];
 static int command_done;
 static unsigned memory_mb = 8, ipl_from;
 static int is_on;
@@ -71,7 +71,12 @@ static enum mf_state state;
 #define DEV_ADDR u3
 
 #define DECKS 8
-static char decks[DECKS][MF_PATH];
+static struct deck {
+	int device;
+	char path[MF_PATH];              /* a file, or */
+	struct card_chunk *cards;        /* what came from the network */
+	int format;                      /* CARDS_... */
+} decks[DECKS];
 static int deck_n;
 
 /* ---- Files ---------------------------------------------------------------------- */
@@ -266,6 +271,20 @@ static int has_word(const char *line, const char *word)
 	return FALSE;
 }
 
+/* A reader's cards come from the network: FILE is PORT, or HOST:PORT for only
+   that address (TK5 has localhost). */
+static void set_port(struct mf_device *d, const char *file, int ebcdic)
+{
+	const char *colon = strrchr(file, ':');
+	int port = atoi(colon != NULL ? colon + 1 : file);
+	d->path[0] = '\0';
+	if (d->kind != MF_READER || port <= 0 || port > 65535)
+		return;
+	d->port = port;
+	d->port_local = colon != NULL && colon != file;
+	d->ebcdic = ebcdic;
+}
+
 static int read_config_file(const char *config, const char *file, int depth)
 {
 	char line[512], text[512];
@@ -304,9 +323,13 @@ static int read_config_file(const char *config, const char *file, int depth)
 		if (*end != '\0' || !isdigit((unsigned char) word[0][0])
 		    || !isdigit((unsigned char) word[1][0]) || address >= MAX_CHAN * 256)
 			continue;               /* a statement that means nothing here */
-		for (; count > 0; count--, address++)
+		for (; count > 0; count--, address++) {
+			int first = device_n;
 			add_device(config, address, word[1], word[2], has_word(line, "eof"),
 			           !has_word(line, "noring") && word[2][0] != '\0' && word[2][0] != '*');
+			if (device_n > first && has_word(line, "sockdev"))
+				set_port(&devices[device_n - 1], word[2], has_word(line, "ebcdic"));
+		}
 	}
 	fclose(f);
 	return 0;
@@ -365,6 +388,21 @@ static void all_off(void)
 		unused[i]->flags |= DEV_DIS;
 	for (i = 4; i < MAX_CHAN; i++)
 		chan_unit[i].flags |= UNIT_DIS;
+}
+
+void mf_free_cards(struct card_chunk *first)
+{
+	while (first != NULL) {
+		struct card_chunk *next = first->next;
+		free(first);
+		first = next;
+	}
+}
+
+static void forget_decks(void)
+{
+	while (deck_n > 0)
+		mf_free_cards(decks[--deck_n].cards);
 }
 
 static int connect_device(struct mf_device *d, UNIT *u)
@@ -499,7 +537,7 @@ void mf_power_off(void)
 	simh_run_devices(50);           /* the controller notices */
 	scom_dev.detach(&scom_dev.units[0]);
 	all_off();
-	deck_n = 0;
+	forget_decks();
 	is_on = FALSE;
 	state = MF_OFF;
 }
@@ -727,9 +765,10 @@ int mf_unloaded(char path[MF_PATH])
 /* ---- Commands for Hercules --------------------------------------------------------------- */
 
 
-void mf_set_tape_folder(const char *path)
+void mf_set_card_folders(const char *tapes, const char *jobs)
 {
-	snprintf(tape_folder, sizeof tape_folder, "%s", path);
+	snprintf(tape_folder, sizeof tape_folder, "%s", tapes);
+	snprintf(job_folder, sizeof job_folder, "%s", jobs);
 }
 
 const char *mf_command_done(void)
@@ -740,33 +779,175 @@ const char *mf_command_done(void)
 	return done_text;
 }
 
-/* A job's tape: only a name inside the system's folder will do, or in the
-   card's folder of tapes. */
-static const char *command_mount(int n, char *name, int ring)
+/* The file a job means by NAME: only one inside the system's folder will do, or
+   if it isn't there in the card's FOLDER, if there is one for such files.
+   Returns why not, or NULL. */
+static const char *command_file(char path[MF_PATH], char *name, const char *folder)
 {
-	char path[MF_PATH], *p;
-	const char *dot = strrchr(name, '.'), *why;
-	int before = devices[n].ring;
+	char *p;
 	for (p = name; *p != '\0'; p++)
 		if (*p == '\\')
 			*p = '/';
 	if (name[0] == '/' || strchr(name, ':') != NULL || strstr(name, "..") != NULL)
 		return "not in the system's folder";
-	if (dot == NULL || (strcasecmp(dot, ".aws") != 0 && strcasecmp(dot, ".het") != 0))
-		return "not a tape (.aws or .het)";
 	find_file(path, system_config, name);
-	if (!is_file(path) && tape_folder[0] != '\0') {
+	if (folder != NULL && !is_file(path) && folder[0] != '\0') {
 		const char *slash = strrchr(name, '/');
-		snprintf(path, sizeof path, "%s/%s", tape_folder, slash != NULL ? slash + 1 : name);
+		snprintf(path, MF_PATH, "%s/%s", folder, slash != NULL ? slash + 1 : name);
 	}
+	return NULL;
+}
+
+/* Whether NAME ends with one of the ENDINGS. */
+static int ends_with(const char *name, const char *const *endings)
+{
+	const char *dot = strrchr(name, '.');
+	for (; dot != NULL && *endings != NULL; endings++)
+		if (strcasecmp(dot, *endings) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+static const char *command_mount(int n, char *name, int ring)
+{
+	static const char *const tapes[] = {".aws", ".het", NULL};
+	char path[MF_PATH];
+	const char *why = command_file(path, name, tape_folder);
+	int before = devices[n].ring;
+	if (why != NULL)
+		return why;
+	if (!ends_with(name, tapes))
+		return "not a tape (.aws or .het)";
 	devices[n].ring = ring;
 	why = mf_mount(n, path);
 	devices[n].ring = before;
 	return why;
 }
 
+static int add_deck(int n, const char *path, struct card_chunk *cards, int format);
+
+static const char *command_deck(int n, char *name, int format)
+{
+	char path[MF_PATH];
+	const char *why = command_file(path, name, job_folder);
+	if (why != NULL)
+		return why;
+	if (!is_file(path))
+		return "there is no such file";
+	return add_deck(n, path, NULL, format) == 0 ? NULL : "too many decks are waiting";
+}
+
+/* A printer or punch: its file isn't emptied, and it can't be one of the system's
+   other files. */
+static const char *command_output(int n, char *name)
+{
+	static const char *const texts[] = {".txt", ".prt", ".lst", ".log", ".out", ".pch", ".jcl", NULL};
+	char path[MF_PATH];
+	const char *why = command_file(path, name, NULL);
+	int i;
+	if (why != NULL)
+		return why;
+	if (!ends_with(name, texts))
+		return "not a name for what is printed (.txt)";
+	for (i = 0; i < device_n; i++)
+		if (i != n && devices[i].online && strcasecmp(devices[i].path, path) == 0)
+			return "another device has that file";
+	if (strcasecmp(devices[n].path, path) == 0)
+		return NULL;
+	make_folder(path);
+	if (simh_change_output(units[n], path) != 0)
+		return "it can't be written";
+	snprintf(devices[n].path, sizeof devices[n].path, "%s", path);
+	return NULL;
+}
+
+/* A device's file for a list, as the configuration has it. */
+static const char *shown_file(const struct mf_device *d)
+{
+	const UNIT *u = units[d - devices];
+	const char *path = d->path;
+	char root[MF_PATH], *slash;
+	size_t n;
+	if (d->kind == MF_READER && u->filename != NULL && u->filename[0] != '\0')
+		path = u->filename;              /* a deck that was put in */
+	if (path[0] == '\0')
+		return "*";
+	snprintf(root, sizeof root, "%s", system_config);
+	slash = strrchr(root, '/');
+	if (slash == NULL)
+		return path;
+	*slash = '\0';
+	if (strcasecmp(strrchr(root, '/') != NULL ? strrchr(root, '/') + 1 : root, "conf") == 0
+	    && strrchr(root, '/') != NULL)
+		*strrchr(root, '/') = '\0';
+	n = strlen(root);
+	return strncmp(path, root, n) == 0 && path[n] == '/' ? path + n + 1 : path;
+}
+
+/* devlist: all devices, one, or those of a class or type. The lines are as
+   Hercules has them, as far as there is something to say. */
+static void list_devices(const char *which, char *answer, unsigned size)
+{
+	static const struct { const char *name; enum mf_kind kind; } classes[] = {
+		{"DASD", MF_DISK}, {"TAPE", MF_TAPE}, {"RDR", MF_READER}, {"PRT", MF_PRINTER},
+		{"PCH", MF_PUNCH}, {"DSP", MF_TERMINAL}, {"CON", MF_CONSOLE}
+	};
+	unsigned long address = 0;
+	int kind = -1, found = 0, last = -1;
+	unsigned i, used = 0;
+	char *end = NULL;
+	if (which != NULL) {
+		for (i = 0; i < sizeof classes / sizeof classes[0]; i++)
+			if (strcasecmp(which, classes[i].name) == 0)
+				kind = (int) classes[i].kind;
+		address = strtoul(which, &end, 16);
+		if (*end != '\0')
+			address = ~0ul;
+	}
+	for (;;) {
+		/* In the order of their addresses. */
+		int n, next = -1;
+		const struct mf_device *d;
+		char more[40] = "";
+		for (n = 0; n < device_n; n++)
+			if (devices[n].online && (last < 0 || devices[n].address > devices[last].address)
+			    && (next < 0 || devices[n].address < devices[next].address))
+				next = n;
+		if (next < 0)
+			break;
+		last = next;
+		d = &devices[next];
+		if (which != NULL && (int) d->kind != kind && strcasecmp(which, d->type) != 0
+		    && (kind >= 0 || address != d->address))
+			continue;
+		found++;
+		if (d->port != 0 && d->path[0] == '\0')
+			snprintf(more, sizeof more, "%d sockdev %s", d->port, d->ebcdic ? "ebcdic" : "ascii");
+		n = snprintf(answer + used, size - used, "%sHHC02279I 0:%04X %s %s%s", used > 0 ? "\n" : "",
+		             d->address, d->type, more[0] != '\0' ? more : shown_file(d),
+		             units[next]->fileref != NULL || (d->kind == MF_TAPE && d->path[0] != '\0')
+		             ? " open" : "");
+		if (n < 0 || used + (unsigned) n >= size) {
+			answer[used] = '\0';          /* no half lines */
+			break;
+		}
+		used += (unsigned) n;
+	}
+	if (found == 0)
+		snprintf(answer, size, "HHC02200E %.20s: no such device", which != NULL ? which : "");
+}
+
+static int option(char *const *word, int words, const char *name)
+{
+	int i;
+	for (i = 3; i < words; i++)
+		if (strcasecmp(word[i], name) == 0)
+			return TRUE;
+	return FALSE;
+}
+
 /* DIAGNOSE 8 (ibm360_cpu.c). */
-void sim_command(const char *text, char *answer, unsigned size)
+void sim_command(const char *text, char *answer, unsigned size, int asked)
 {
 	char line[256], *word[8], *p;
 	const char *why = NULL;
@@ -776,82 +957,167 @@ void sim_command(const char *text, char *answer, unsigned size)
 	snprintf(line, sizeof line, "%s", text);
 	for (p = strtok(line, " "); p != NULL && words < 8; p = strtok(NULL, " "))
 		word[words++] = p;
+	if (words > 0 && strcasecmp(word[0], "devlist") == 0) {
+		list_devices(words > 1 ? word[1] : NULL, answer, size);
+		if (!asked) {
+			/* Hercules has it on its console then: TK5's BSPHRCMD doesn't ask. */
+			printf("%s\n", answer);
+			snprintf(done_text, sizeof done_text, "A job listed the devices, in the log");
+			command_done = TRUE;
+		}
+		return;
+	}
 	if (words < 2 || strcasecmp(word[0], "devinit") != 0) {
 		printf("Command for Hercules, not done: %s\n", text);
 		return;
 	}
 	address = (unsigned) strtoul(word[1], &p, 16);
-	for (n = 0; n < device_n && (*p != '\0' || devices[n].address != address || drive(n) == NULL); n++)
+	for (n = 0; n < device_n && (*p != '\0' || devices[n].address != address || units[n] == NULL); n++)
 		;
-	if (n == device_n) {
+	if (n == device_n || (devices[n].kind != MF_TAPE && devices[n].kind != MF_READER
+	                      && devices[n].kind != MF_PRINTER && devices[n].kind != MF_PUNCH)) {
 		printf("Command for Hercules, not done: %s\n", text);
-		snprintf(answer, size, "%.20s is not a tape drive here", word[1]);
+		snprintf(answer, size, "%.20s is not a tape drive, card reader, printer or punch here", word[1]);
 		return;
 	}
-	for (i = 3; i < words; i++)
-		if (strcasecmp(word[i], "ro") == 0 || strcasecmp(word[i], "noring") == 0
-		    || strncasecmp(word[i], "readonly=1", 10) == 0)
-			ring = FALSE;
-	if (words == 2) {
+	if (words == 2 || (devices[n].kind != MF_TAPE && strcmp(word[2], "*") == 0)) {
 		printf("Command for Hercules, not done: %s\n", text);
 		snprintf(answer, size, "Which file?");
 		return;
 	}
-	if (strcmp(word[2], "*") == 0) {
-		mf_unmount(n);
-		snprintf(done_text, sizeof done_text, "A job emptied tape drive %03X", address);
-	} else {
+	switch (devices[n].kind) {
+	case MF_READER:
+		why = command_deck(n, word[2], option(word, words, "ebcdic") ? CARDS_EBCDIC
+		                               : option(word, words, "ascii") ? CARDS_TEXT : CARDS_FOUND_OUT);
+		if (why == NULL)
+			snprintf(done_text, sizeof done_text, "A job put in card reader %03X: %.60s", address, word[2]);
+		break;
+	case MF_PRINTER:
+	case MF_PUNCH:
+		why = command_output(n, word[2]);
+		if (why == NULL)
+			snprintf(done_text, sizeof done_text, "A job set %s %03X to %.60s",
+			         devices[n].kind == MF_PUNCH ? "punch" : "printer", address, word[2]);
+		break;
+	default:
+		for (i = 3; i < words; i++)
+			if (strcasecmp(word[i], "ro") == 0 || strcasecmp(word[i], "noring") == 0
+			    || strncasecmp(word[i], "readonly=1", 10) == 0)
+				ring = FALSE;
+		if (strcmp(word[2], "*") == 0) {
+			mf_unmount(n);
+			snprintf(done_text, sizeof done_text, "A job emptied tape drive %03X", address);
+			break;
+		}
 		why = command_mount(n, word[2], ring);
 		if (why == NULL)
 			snprintf(done_text, sizeof done_text, "A job put on tape drive %03X: %.60s", address, word[2]);
-		else
-			snprintf(done_text, sizeof done_text, "For drive %03X, %.60s: %s", address, word[2], why);
 	}
+	if (why != NULL)
+		snprintf(done_text, sizeof done_text, "For %s %03X, %.60s: %s",
+		         devices[n].kind == MF_TAPE ? "drive" : "device", address, word[2], why);
 	command_done = TRUE;
 	snprintf(answer, size, "%s", done_text);
 }
 
 /* ---- Cards ------------------------------------------------------------------------------- */
 
-static UNIT *reader(void)
+static int reader(void)
 {
 	int i;
 	for (i = 0; i < device_n; i++)
 		if (devices[i].kind == MF_READER && units[i] != NULL)
-			return units[i];
-	return NULL;
+			return i;
+	return -1;
+}
+
+static int add_deck(int n, const char *path, struct card_chunk *cards, int format)
+{
+	struct deck *d;
+	if (deck_n == DECKS || n < 0 || n >= device_n || devices[n].kind != MF_READER || units[n] == NULL)
+		return -1;
+	d = &decks[deck_n++];
+	d->device = n;
+	snprintf(d->path, sizeof d->path, "%s", path);
+	d->cards = cards;
+	d->format = format;
+	return 0;
 }
 
 int mf_submit(const char *path)
 {
-	if (deck_n == DECKS || reader() == NULL || !is_file(path))
-		return -1;
-	snprintf(decks[deck_n++], MF_PATH, "%s", path);
-	return 0;
+	return is_file(path) ? add_deck(reader(), path, NULL, CARDS_FOUND_OUT) : -1;
+}
+
+int mf_submit_cards(int n, struct card_chunk *first, int ebcdic)
+{
+	return add_deck(n, "", first, ebcdic ? CARDS_EBCDIC : CARDS_TEXT);
 }
 
 int simh_cards_done(UNIT *u);
+int simh_cards_untouched(UNIT *u);
+void set_devattn(uint16 addr, uint8 flags);
+
+static int reading(int n)
+{
+	return n >= 0 && (units[n]->flags & UNIT_ATT) && !simh_cards_done(units[n]);
+}
 
 int mf_decks_waiting(void)
 {
-	UNIT *u = reader();
-	return deck_n + (u != NULL && (u->flags & UNIT_ATT) && !simh_cards_done(u));
+	return deck_n + reading(reader());
 }
 
-/* The next deck goes in when the last one has been read. */
+/* When the START key of each reader is pressed again, and how long after that. */
+static double start_at[MF_DEVICES], start_after[MF_DEVICES];
+
+/* MVS doesn't notice a deck that comes just when it is done with the one before.
+   The reader says again that it is ready, for some minutes, less and less often. */
+static void start_readers(void)
+{
+	double now = host_time();
+	int i;
+	for (i = 0; i < device_n; i++) {
+		if (devices[i].kind != MF_READER || units[i] == NULL || !(units[i]->flags & UNIT_ATT)
+		    || start_after[i] == 0.0 || now < start_at[i])
+			continue;
+		if (!simh_cards_untouched(units[i]) || start_after[i] > 100.0) {
+			start_after[i] = 0.0;
+			continue;
+		}
+		set_devattn((uint16) devices[i].address, 0x04 /* SNS_DEVEND */);
+		start_after[i] *= 2.0;
+		start_at[i] = now + start_after[i];
+	}
+}
+
+/* The next deck goes in a reader when its last one has been read. */
 static void next_deck(void)
 {
-	UNIT *u = reader();
-	if (u == NULL || ((u->flags & UNIT_ATT) && !simh_cards_done(u)))
-		return;
-	if (u->flags & UNIT_ATT)
-		cdr_dev.detach(u);
-	while (deck_n > 0) {
-		char path[MF_PATH];
-		snprintf(path, sizeof path, "%s", decks[0]);
-		memmove(decks[0], decks[1], sizeof decks[0] * (DECKS - 1));
+	int i;
+	for (i = 0; i < device_n; i++)
+		if (devices[i].kind == MF_READER && units[i] != NULL && (units[i]->flags & UNIT_ATT)
+		    && !reading(i))
+			cdr_dev.detach(units[i]);
+	start_readers();
+	i = 0;
+	while (i < deck_n) {
+		struct deck d = decks[i];
+		UNIT *u = units[d.device];
+		int k, before = FALSE;
+		for (k = 0; k < i; k++)
+			before |= decks[k].device == d.device;
+		if (before || reading(d.device)) {
+			i++;
+			continue;
+		}
 		deck_n--;
-		if (cdr_dev.attach(u, path) == SCPE_OK)
-			return;
+		memmove(&decks[i], &decks[i + 1], sizeof decks[0] * (size_t) (deck_n - i));
+		simh_next_cards(d.cards, d.format);
+		if (cdr_dev.attach(u, d.path) == SCPE_OK) {
+			start_after[d.device] = 0.5;
+			start_at[d.device] = host_time() + 0.5;
+		} else
+			printf("BMMainframe: card reader %03X can't read %s\n", devices[d.device].address, d.path);
 	}
 }

@@ -82,7 +82,7 @@ static struct sock {
 } socks[SOCKETS];
 
 static int errors[SOCKETS], last_error;
-static int allowed, own_ports[2];
+static int allowed, own_ports[6];
 
 /* Between the two halves of a call. */
 #define CALLS 32
@@ -207,6 +207,21 @@ void tcpip_allow(int on, int web_port, int terminal_port)
 	allowed = on;
 	own_ports[0] = web_port;
 	own_ports[1] = terminal_port;
+}
+
+void tcpip_keep_port(int n, int port)
+{
+	own_ports[2 + n] = port;
+}
+
+/* One that BMMainframe has itself. */
+static int kept(int port)
+{
+	unsigned i;
+	for (i = 0; i < sizeof own_ports / sizeof own_ports[0]; i++)
+		if (port == own_ports[i])
+			return 1;
+	return 0;
 }
 
 static uint32_t own_address(void)
@@ -396,11 +411,11 @@ static int do_bind(int n, uint32_t address, int port)
 		for (port = 49152; port < 60000; port++) {
 			for (i = 1; i < SOCKETS && socks[i].port != port; i++)
 				;
-			if (i == SOCKETS && port != own_ports[0] && port != own_ports[1])
+			if (i == SOCKETS && !kept(port))
 				break;
 		}
 	}
-	if (port == own_ports[0] || port == own_ports[1])
+	if (kept(port))
 		return fail(n, E_PORT_IN_USE);
 	for (i = 1; i < SOCKETS; i++)
 		if (socks[i].port == port && (socks[i].state == S_BOUND || socks[i].state == S_LISTENING))

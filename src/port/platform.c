@@ -42,6 +42,7 @@
 #include "screen_capture.h"
 #include "shutdown.h"
 #include "simh.h"
+#include "cardport.h"
 #include "tcpip.h"
 #include "terminals.h"
 #include "../update/update.h"
@@ -312,6 +313,7 @@ static int start_machine(void)
 	int i;
 	ipl_pending = FALSE;
 	shutdown_new_system();
+	cardport_start(FALSE);               /* the readers may be others now */
 	status_text[0] = '\0';
 	if (config[0] == '\0') {
 		mf_power_off();
@@ -321,9 +323,10 @@ static int start_machine(void)
 		return -1;
 	}
 	{
-		char tapes[MF_PATH];
+		char tapes[MF_PATH], jobs[MF_PATH];
 		bmmainframe_card_path(tapes, sizeof tapes, "", "tapes");
-		mf_set_tape_folder(tapes);
+		bmmainframe_card_path(jobs, sizeof jobs, "", "jobs");
+		mf_set_card_folders(tapes, jobs);
 	}
 	if (mf_power_on(config, error_text, sizeof error_text) != 0) {
 		publish_devices();
@@ -340,6 +343,7 @@ static int start_machine(void)
 		terminals_listen(host_option_int("tn3270_port", 3270));
 	tcpip_allow(bmmainframe_setting_on("tcpip", TRUE), bmmainframe_setting_on("webui", TRUE) ? 80 : 0,
 	            bmmainframe_setting_on("tn3270", TRUE) ? host_option_int("tn3270_port", 3270) : 0);
+	cardport_start(bmmainframe_setting_on("cardport", TRUE));
 	publish_devices();
 	bmmainframe_screen_copy(TRUE);
 	if (bmmainframe_setting_on("autoipl", TRUE)) {
@@ -480,6 +484,9 @@ static void check_tapes(void)
 		osd_notify(done);
 		publish_devices();
 	}
+	done = cardport_news();
+	if (done != NULL)
+		osd_notify(done);
 	while ((n = mf_unloaded(path)) >= 0) {
 		snprintf(text, sizeof text, "Off tape drive %03X: %.30s", mf_device(n)->address, name_of(path));
 		printf("BMMainframe: %s\n", text);
@@ -839,13 +846,14 @@ static enum mf_state run_mainframe(double seconds)
 	enum mf_state state;
 	for (;;) {
 		double now = host_time(), until = end;
-		int connected = terminals_remote() + tcpip_connections() > 0
+		int connected = terminals_remote() + tcpip_connections() + cardport_connections() > 0
 			|| host_webui_busy();
 		if (until > now + NETWORK_SLICE)
 			until = now + NETWORK_SLICE;
 		state = mf_run(until);
 		terminals_network();
 		tcpip_network();
+		cardport_network();
 		host_run_tasks(connected ? 200 : 50);
 		if (state != MF_RUNNING || until >= end || host_time() >= end)
 			return state;

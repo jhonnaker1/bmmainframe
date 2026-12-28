@@ -764,8 +764,9 @@ Field(uint32 addr, uint32 last, int mode)
 
 int  ReadHalf(uint32 addr, uint32 *data);
 
-/* In the port: does a command for Hercules's console */
-void sim_command(const char *text, char *answer, unsigned size);
+/* In the port: does a command for Hercules's console. ASKED: the program gets
+   the answer */
+void sim_command(const char *text, char *answer, unsigned size, int asked);
 
 /* In the port: Hercules's TCP/IP for programs (tcpip.h) */
 #define OP_TCPIP    0x75
@@ -1853,7 +1854,8 @@ opr:
                 else if ((addr1 & 0xffff) == 8) {
                     /* Hercules and VM: a command for the console, done as far
                        as sim_command() can. The answer is always that it was */
-                    char    text[256], answer[256];
+                    char    text[256];
+                    static char answer[16384];   /* a list of devices */
                     uint32  room = regs[(R2(reg) + 1) & 0xf];
                     uint32  from = regs[reg1] & AMASK;
                     uint32  len = regs[R2(reg)] & 0xffffff;
@@ -1866,7 +1868,7 @@ opr:
                     while (n > 0 && text[n - 1] == ' ')
                         n--;
                     text[n] = 0;
-                    sim_command(text, answer, sizeof answer);
+                    sim_command(text, answer, sizeof answer, (regs[R2(reg)] & 0x40000000) != 0);
                     cc = 0;
                     if (regs[R2(reg)] & 0x40000000) {     /* Wants the text */
                         from = regs[(reg1 + 1) & 0xf] & AMASK;

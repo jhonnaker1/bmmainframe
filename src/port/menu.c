@@ -878,7 +878,7 @@ static void sync_clock(void)
 static void network_menu(void)
 {
 	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE,
-	       N_SYNC, N_TN3270, N_TN3270_PORT, N_TCPIP, N_REBOOT };
+	       N_SYNC, N_TN3270, N_TN3270_PORT, N_TCPIP, N_CARDPORT, N_REBOOT };
 	static const char *const devices[] = {"off", "ethernet", "wifi", NULL};
 	static const char *const device_names[] = {"Off", "Ethernet", "Wi-Fi", NULL};
 	int sel = 2;
@@ -914,6 +914,7 @@ static void network_menu(void)
 				{"3270 Terminals", tn3270 && terminals_remote() ? users : NULL, check(tn3270), N_TN3270},
 				{"3270 Port", port, OSD_ITEM_SUBMENU, N_TN3270_PORT},
 				{"TCP/IP for Programs", NULL, check(setting_on("tcpip", TRUE)), N_TCPIP},
+				{"Jobs over the Network", NULL, check(setting_on("cardport", TRUE)), N_CARDPORT},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Changes apply after a reboot.", NULL, OSD_ITEM_LABEL, -1},
 				{"Reboot Now", NULL, 0, N_REBOOT},
@@ -991,6 +992,10 @@ static void network_menu(void)
 			break;
 		case N_TCPIP:
 			save_setting("tcpip", setting_on("tcpip", TRUE) ? "0" : "1");
+			reboot_needed = TRUE;
+			break;
+		case N_CARDPORT:
+			save_setting("cardport", setting_on("cardport", TRUE) ? "0" : "1");
 			reboot_needed = TRUE;
 			break;
 		case N_TN3270_PORT: {

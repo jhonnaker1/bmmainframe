@@ -114,6 +114,24 @@ network on, they are at the Pi's address:
 change those, or switch *Network*, *TCP/IP for Programs* off. FTP sends passwords as they
 are, so don't let either port be reached from the internet.
 
+## Jobs over the network
+
+TK5's card reader takes jobs from other computers at port 3505. Send a text file with
+the job, from a Mac or Linux:
+
+```
+nc 192.168.1.50 3505 < job.jcl
+```
+
+(With some versions of `nc`, add `-N`, so that it stops at the end of the file.) A
+connection is a deck, which goes in the reader when it is closed. Decks wait for the ones
+before, up to 8. One that breaks off isn't used, and one longer than 16 MB isn't taken.
+
+**There is no password on the port: everyone on your network can send jobs**, which MVS
+then checks as it does any other. *Network*, *Jobs over the Network* switches it off.
+TK5's second reader, port 3506, is only for programs on the same computer, so
+BMMainframe doesn't open it.
+
 ## 6. Shut it down
 
 **Always shut MVS down before you switch the Pi off.** Log off from TSO, then choose
@@ -125,11 +143,13 @@ If TK5 is still starting, BMMainframe waits for that to end first.
 ## What doesn't work
 
 - TK5's FTP and web servers before BMMainframe 0.3.0, and programs that use UDP
-- Card readers that take jobs over the network (ports 3505 and 3506)
+- Card readers that take jobs over the network (port 3505) before BMMainframe 0.4.0, and
+  the one for programs on the same computer (port 3506)
 - Communications controllers (3705, 2703), links between two systems, and TCAM's
   terminals
 - 3287 terminal printers
-- Commands that a job gives to Hercules, but for those that mount a tape (`devinit`)
+- Commands that a job gives to Hercules, but for `devlist`, and `devinit` for tapes, card
+  readers, printers and punches: see [MAINFRAMES.txt](MAINFRAMES.txt)
 
 ## Converting the disks, for BMMainframe 0.1.0
 

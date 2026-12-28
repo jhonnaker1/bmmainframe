@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0 – 2026-12-27
+
+- Card readers that take jobs over the network, as Hercules has them (`sockdev` in the
+  configuration): TK5 takes a job sent to port 3505, for example with
+  `nc 192.168.1.50 3505 < job.jcl`. Everyone on the network can send one: see
+  [INSTALLING_TK5.md](docs/INSTALLING_TK5.md#jobs-over-the-network). *Network*, *Jobs over
+  the Network* switches it off
+- Jobs can give more of Hercules's commands: `devinit 00C NAME.jcl` puts a deck in a card
+  reader, `devinit 00E NAME.txt` sets a printer or punch to another file, and `devlist`
+  lists the devices and their files
+- Every card reader has its own decks waiting, not just the first
+- A deck that came just when MVS was done with the one before could stay in the reader
+  until the next one: MVS is told again
+- A connection whose far end had sent everything and closed before it was answered was
+  lost, as happened to one of six short jobs sent at once, and the sender waited for ever
+  (Circle)
+- Connections broken off just then, one after the other, could stop the Raspberry Pi: one
+  that was gone and a new one could have the same number (Circle)
+
+Tested on a Raspberry Pi 5 over Wi-Fi with TK5's compressed disks: jobs over the network,
+60 of them six at a time, more than 200 connections broken off, and a job with `devlist`
+and `devinit`. Not run on a Raspberry Pi 4 yet.
+
 ## 0.3.0 – 2026-12-27
 
 - TCP/IP for the mainframe's programs, by the instruction Hercules has for it: TK5's web

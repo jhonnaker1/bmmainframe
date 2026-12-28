@@ -57,6 +57,7 @@
 #include "../host.h"
 #include "cckd.h"
 #include "diskcache.h"
+#include "mainframe.h"
 #include "simh.h"
 
 extern DEVICE *sim_devices[];
@@ -803,7 +804,7 @@ t_stat detach_unit(UNIT *u)
 	int bad;
 	if ((u->flags & UNIT_ATT) == 0)
 		return SCPE_OK;
-	bad = forget_file(u->fileref) != 0;
+	bad = u->fileref != NULL && forget_file(u->fileref) != 0;
 	if (u->fileref != NULL && fclose(u->fileref) != 0)
 		bad = TRUE;
 	free(u->filename);
@@ -1008,7 +1009,30 @@ uint16 sim_hol_to_ebcdic(uint16 h)
 struct cards {
 	int binary;             /* EBCDIC card images */
 	int ended;              /* the end of file card was read */
+	struct card_chunk *memory, *at;   /* from the network, not a file */
+	unsigned pos;
+	unsigned read;          /* cards */
 };
+
+static struct card_chunk *next_cards;
+static int next_format;
+
+void simh_next_cards(struct card_chunk *first, int format)
+{
+	next_cards = first;
+	next_format = format;
+}
+
+static int next_byte(UNIT *u, struct cards *c)
+{
+	if (c->memory == NULL)
+		return fgetc(u->fileref);
+	while (c->at != NULL && c->pos == c->at->n) {
+		c->at = c->at->next;
+		c->pos = 0;
+	}
+	return c->at != NULL ? c->at->data[c->pos++] : EOF;
+}
 
 static int looks_binary(FILE *f)
 {
@@ -1031,26 +1055,48 @@ t_stat sim_card_attach(UNIT *u, CONST char *name)
 {
 	struct cards *c;
 	int reader = find_dev_from_unit(u) != NULL && find_dev_from_unit(u)->name[2] == 'R';
+	struct card_chunk *memory = reader ? next_cards : NULL;
+	int format = reader ? next_format : CARDS_FOUND_OUT;
 	sim_switches = 0;
-	if (u->flags & UNIT_ATT)
+	if (reader) {
+		next_cards = NULL;
+		next_format = CARDS_FOUND_OUT;
+	}
+	if (u->flags & UNIT_ATT) {
+		mf_free_cards(memory);
 		return SCPE_ALATT;
-	u->fileref = reader ? fopen(name, "rb") : open_file(name, TRUE);
-	if (u->fileref == NULL)
-		return SCPE_OPENERR;
+	}
+	if (memory == NULL) {
+		u->fileref = reader ? fopen(name, "rb") : open_file(name, TRUE);
+		if (u->fileref == NULL)
+			return SCPE_OPENERR;
+	}
 	if (!reader)
 		buffer_output(u->fileref);
 	c = calloc(1, sizeof *c);
 	if (c == NULL) {
-		fclose(u->fileref);
+		mf_free_cards(memory);
+		if (u->fileref != NULL)
+			fclose(u->fileref);
 		u->fileref = NULL;
 		return SCPE_MEM;
 	}
+	c->memory = c->at = memory;
 	if (reader)
-		c->binary = looks_binary(u->fileref);
+		c->binary = format != CARDS_FOUND_OUT || memory != NULL ? format == CARDS_EBCDIC
+		                                                       : looks_binary(u->fileref);
 	u->filebuf = c;
 	u->filename = strdup(name);
 	u->flags |= UNIT_ATT;
 	return SCPE_OK;
+}
+
+/* The deck is as it was put in: the CPU has read none of it (its first card is
+   taken from the hopper by itself). */
+int simh_cards_untouched(UNIT *u)
+{
+	const struct cards *c = u->filebuf;
+	return c != NULL && c->read <= 1 && !sim_is_active(u);
 }
 
 /* The deck has been read, and the CPU knows. */
@@ -1062,9 +1108,28 @@ int simh_cards_done(UNIT *u)
 
 t_stat sim_card_detach(UNIT *u)
 {
-	free(u->filebuf);
+	struct cards *c = u->filebuf;
+	if (c != NULL)
+		mf_free_cards(c->memory);
+	free(c);
 	u->filebuf = NULL;
 	return detach_unit(u);
+}
+
+int simh_change_output(UNIT *u, const char *name)
+{
+	FILE *f = open_file(name, TRUE);
+	if (f == NULL)
+		return -1;
+	buffer_output(f);
+	if (u->fileref != NULL) {
+		forget_file(u->fileref);
+		fclose(u->fileref);
+	}
+	free(u->filename);
+	u->filename = strdup(name);
+	u->fileref = f;
+	return 0;
 }
 
 t_cdstat sim_read_card(UNIT *u, uint16 image[80])
@@ -1073,8 +1138,9 @@ t_cdstat sim_read_card(UNIT *u, uint16 image[80])
 	int col = 0, ch;
 	if ((u->flags & UNIT_ATT) == 0 || c == NULL || c->ended)
 		return CDSE_EMPTY;
+	c->read++;
 	memset(image, 0, 80 * sizeof image[0]);
-	ch = fgetc(u->fileref);
+	ch = next_byte(u, c);
 	if (ch == EOF) {
 		c->ended = TRUE;         /* once, then the hopper is empty */
 		return CDSE_EOF;
@@ -1084,7 +1150,7 @@ t_cdstat sim_read_card(UNIT *u, uint16 image[80])
 			image[col++] = sim_ebcdic_to_hol((uint8) ch);
 			if (col == 80)
 				break;
-			ch = fgetc(u->fileref);
+			ch = next_byte(u, c);
 		}
 		return CDSE_OK;
 	}
@@ -1098,7 +1164,7 @@ t_cdstat sim_read_card(UNIT *u, uint16 image[80])
 				image[col] = sim_ebcdic_to_hol(ascii_to_ebcdic[ch < 128 ? ch : '?']);
 			col++;
 		}
-		ch = fgetc(u->fileref);
+		ch = next_byte(u, c);
 	}
 	return CDSE_OK;
 }

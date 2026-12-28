@@ -242,6 +242,15 @@ run colours 60 "" "30 wait TEST DISK\\n+1 shot a.ppm\\n$(key $PAUSE 100)$(downs 
 check_cfg colours bmmainframe.cfg "^palette=1" "Terminal: other colours"
 differ colours a b
 
+# A reader on the network: menu, Network (seven down), Jobs over the Network (twelve down).
+system cardport
+printf '000D 3505 3599 sockdev ascii eof\n' >> "$OUT/cardport/mainframe/test/test.cnf"
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=10000 run cardport 60 "" "$(key $PAUSE 100)$(downs 7 110)$(key $ENTER 160)$(downs 12 170)225 shot menu.ppm\\n$(key $ENTER 230)260 quit\\n"
+check_log cardport "card reader 00D takes jobs on port 3599" "a card reader on the network"
+check_cfg cardport bmmainframe.cfg "^cardport=0" "Network: no jobs over it"
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=10000 run cardport 60 "" "100 quit\\n"
+check_nolog cardport "takes jobs on port" "and its port is closed the next time"
+
 echo "A job from the menu"
 # test.cnf's reader takes it; the test's program doesn't read it.
 system jobs
@@ -572,6 +581,18 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
         python3 "$HERE/tk5_net_test.py" 20000 > "$OUT/tk5net.txt" 2>&1
         touch "$OUT/tk5net/net-done"
     } &
+    # And its card reader on the network (3505), 10000 above, with a job that
+    # gives Hercules commands.
+    mkdir -p "$OUT/tk5card/mainframe" "$OUT/tk5card/discard" "$OUT/tk5card/jobs"
+    ln -sfn "$(cd "$BMMAINFRAME_TK5" && pwd)" "$OUT/tk5card/mainframe/tk5"
+    cp "$HERE/cardcmd.jcl" "$HERE/devlist.jcl" "$OUT/tk5card/jobs/"
+    BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=10000 \
+        BMMAINFRAME_DISCARD=$OUT/tk5card/discard BMMAINFRAME_SIM_DATE=1798277777 run tk5card 60 "" "0 wait IEA101A\\n+5 type \\\\n\\n+5 waitfile cards-done\\n+1 text\\n+1 quit\\n" &
+    TK5CARD=$!
+    {
+        python3 "$HERE/card_port_test.py" 13505 "$OUT/tk5card/jobs" "$OUT/tk5card/discard/hardcopy.log" > "$OUT/tk5card.txt" 2>&1
+        touch "$OUT/tk5card/cards-done"
+    } &
 fi
 for t in $GROUPS_RUN; do
     cat "$OUT/$t.txt"
@@ -692,7 +713,7 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
     else
         pass "tk5: no disk command is refused"
     fi
-    check_log tk5 "Hercules, not done: DEVLIST" "a command for Hercules"
+    check_log tk5 "HHC02279I 0:0390 3390 dasd/tk5res" "a command for Hercules"
     check_log tk5 "A job put on tape drive 480: BZTAPE.HET" "a job mounts its tape"
     if [ "$(cat "$OUT"/tk5/discard/prt* | grep -ac "FROM A TAPE THE JOB MOUNTED")" -eq 100 ]; then
         pass "tk5: and reads it, compressed with bzip2"
@@ -715,6 +736,34 @@ if [ -n "${BMMAINFRAME_TK5:-}" ]; then
         fi
     done
     check_log tk5net "stopped, PSW 000A0000 00000CCC" "shutting down"
+    wait $TK5CARD 2>/dev/null
+    if grep -q "^done, 0 wrong" "$OUT/tk5card.txt"; then
+        pass "tk5card: jobs over the network ($(grep -c '^ok' "$OUT/tk5card.txt") checks)"
+    else
+        fail tk5card "jobs over the network (see out/tk5card.txt)"
+    fi
+    # in_file FILE COUNT TEXT MESSAGE: COUNT lines of it, in what is printed
+    in_file() {
+        if [ "$(cat "$OUT"/tk5card/discard/$1 2>/dev/null | grep -ac "$3")" -eq "$2" ]; then
+            pass "tk5card: $4"
+        else
+            fail tk5card "$4 (not $2 of '$3' in out/tk5card/discard/$1)"
+        fi
+    }
+    # (The printer may be set to the other file in the middle of it.)
+    in_file "*.*" 20000 "LONG JOB LINE" "a long one is whole"
+    in_file "*.*" 0 "HALF A JOB\|THIS IS CUT OFF" "nothing of half a job, and cards have 80 columns"
+    in_file "*.*" 1 "FROM A DECK THAT A JOB PUT IN" "a job puts a deck in the reader"
+    in_file "*.*" 1 "FROM A DECK IN EBCDIC" "a deck in EBCDIC"
+    in_file "SECOND.PCH" 1 "PUNCHED CARD" "a job sets the punch to another file"
+    in_file "SECOND.TXT" 1 "HHC02279I 0:0390 3390 dasd/tk5res.390 open" "a job sets the printer to another file, and a program gets the list of devices"
+    in_file "SECOND.TXT" 2 "HHC02279I 0:000C 3505 3505 sockdev ascii" "and that of the card readers"
+    check_log tk5card "HHC02200E 999: no such device" "no such device"
+    check_log tk5card "00C, ../DECK.JCL: not in the system's folder" "no deck from outside of the system's folder"
+    check_log tk5card "00E, ../OUT.TXT: not in the system's folder" "nor a printer's file"
+    check_log tk5card "00E, CONF/TK5.CNF: not a name for what is printed" "nor one of the system's files"
+    check_log tk5card "00E, PRT/PRT00F.TXT: another device has that file" "nor another printer's"
+    check_log tk5card "Hercules, not done: DEVINIT 390" "and no other disk"
 fi
 
 echo

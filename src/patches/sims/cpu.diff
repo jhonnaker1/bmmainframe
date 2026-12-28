@@ -1,6 +1,6 @@
 --- a/IBM360/ibm360_cpu.c
 +++ b/IBM360/ibm360_cpu.c
-@@ -698,9 +698,99 @@
+@@ -698,6 +698,97 @@
           }
       }
       return 0;
@@ -39,12 +39,12 @@
 +         return 0;
 +     k = key[pa >> 11];
 +     return (k & 0xf0) == st_key || (mode == 0 && (k & 0x8) == 0);
- }
- 
++}
++
 +#define TransAddr(va, pa)        (TransHit((va), (pa)) ? 0 : (TransAddr)((va), (pa)))
 +#define CheckProtect(pa, mode)   (ProtectOk((pa), (mode)) ? 0 : (CheckProtect)((pa), (mode)))
 +
- /*
++/*
 + * The bytes of a field that is all in one 2K block and may be used, or NULL:
 + * then it is to be done a byte at a time. Byte n is at [n ^ 3] of the memory
 + * on a little endian host.
@@ -70,8 +70,9 @@
 +
 +int  ReadHalf(uint32 addr, uint32 *data);
 +
-+/* In the port: does a command for Hercules's console */
-+void sim_command(const char *text, char *answer, unsigned size);
++/* In the port: does a command for Hercules's console. ASKED: the program gets
++   the answer */
++void sim_command(const char *text, char *answer, unsigned size, int asked);
 +
 +/* In the port: Hercules's TCP/IP for programs (tcpip.h) */
 +#define OP_TCPIP    0x75
@@ -94,13 +95,10 @@
 +         return 0;
 +     }
 +     return ReadHalf(addr, data);
-+}
-+
-+/*
-  * Check if we can access a range of memory.
-  */
- int
-@@ -1346,7 +1436,7 @@
+ }
+ 
+ /*
+@@ -1346,7 +1437,7 @@
          ilc = 0;
  
          /* Fetch the next instruction */
@@ -109,7 +107,7 @@
              goto supress;
          if (per_en && (cregs[9] & 0x40000000) != 0) {
              if (cregs[10] <= cregs[11]) {
-@@ -1370,7 +1460,7 @@
+@@ -1370,7 +1461,7 @@
          /* Check if RX, RR, SI, RS, SS opcode */
          if ((op & 0xc0) != 0) {
              ilc = 2;
@@ -118,7 +116,7 @@
                  goto supress;
              ops[1] = dest;
              PC += 2;
-@@ -1379,7 +1469,7 @@
+@@ -1379,7 +1470,7 @@
              /* Check if SS */
              if ((op & 0xc0) == 0xc0) {
                  ilc = 3;
@@ -127,7 +125,7 @@
                      goto supress;;
                  ops[2] = dest;
                  PC += 2;
-@@ -1437,7 +1527,7 @@
+@@ -1437,7 +1528,7 @@
          }
  
          /* Check if floating point */
@@ -136,7 +134,7 @@
              if ((cpu_unit[0].flags & FEAT_FLOAT) == 0) {
                  storepsw(OPPSW, IRC_OPR);
                  goto supress;
-@@ -1760,9 +1850,86 @@
+@@ -1760,10 +1851,88 @@
          case OP_DIAG:
                  if (flags & PROBLEM)
                      storepsw(OPPSW, IRC_PRIV);
@@ -144,7 +142,8 @@
 +                else if ((addr1 & 0xffff) == 8) {
 +                    /* Hercules and VM: a command for the console, done as far
 +                       as sim_command() can. The answer is always that it was */
-+                    char    text[256], answer[256];
++                    char    text[256];
++                    static char answer[16384];   /* a list of devices */
 +                    uint32  room = regs[(R2(reg) + 1) & 0xf];
 +                    uint32  from = regs[reg1] & AMASK;
 +                    uint32  len = regs[R2(reg)] & 0xffffff;
@@ -157,7 +156,7 @@
 +                    while (n > 0 && text[n - 1] == ' ')
 +                        n--;
 +                    text[n] = 0;
-+                    sim_command(text, answer, sizeof answer);
++                    sim_command(text, answer, sizeof answer, (regs[R2(reg)] & 0x40000000) != 0);
 +                    cc = 0;
 +                    if (regs[R2(reg)] & 0x40000000) {     /* Wants the text */
 +                        from = regs[(reg1 + 1) & 0xf] & AMASK;
@@ -178,8 +177,8 @@
 +                    per_mod |= 1 << R2(reg);
 +                } else
                      storepsw(OMPSW, reg);
-+                break;
-+
+                 break;
+ 
 +        case OP_TCPIP: {
 +                /* Hercules: a program's call to the network, in two halves. A
 +                   page that isn't there changes nothing: all is done again */
@@ -219,12 +218,13 @@
 +                if (n != 0)
 +                    regs[n] += count;
 +                per_mod |= 0xc013 | (n != 0 ? 1 << n : 0);
-                 break;
++                break;
 +                }
- 
++
          case OP_LPR:
                  if ((dest & MSIGN) == 0)
-@@ -2514,6 +2681,27 @@
+                    goto set_cc;
+@@ -2514,6 +2683,27 @@
  
                  if (op == OP_NC || op == OP_OC || op == OP_XC)
                      cc = 0;
@@ -252,7 +252,7 @@
                  do {
                     if (ReadByte(addr2, &src1))
                         goto supress;
-@@ -2547,6 +2735,17 @@
+@@ -2547,6 +2737,17 @@
                     }
                  }
                  cc = 0;
@@ -270,7 +270,7 @@
                  do {
                      if (ReadByte(addr1, &src1))
                         goto supress;
-@@ -3630,6 +3829,32 @@
+@@ -3630,6 +3831,32 @@
  
                      /* Preform actual move */
                      while (src1 != 0) {
@@ -303,7 +303,7 @@
                          if (src2 == 0) {
                             dest = fill;
                          } else {
-@@ -4390,7 +4615,7 @@
+@@ -4390,7 +4617,7 @@
                      src2 = (uint32)((src2L >> 32) & MMASK);
                      dest = src2 + 1;
                      /* If overflow, shift right 4 bits */
@@ -312,7 +312,7 @@
                          dest >>= 4;
                          e1 ++;
                          if (e1 >= 128) {
-@@ -4403,7 +4628,7 @@
+@@ -4403,7 +4630,7 @@
                      if (fill)
                         dest |= MSIGN;
                   } else
@@ -321,7 +321,7 @@
                   fpregs[reg1] = (((t_uint64)dest) << 32) | (fpregs[reg1] & LMASKL);
                   break;
  
-@@ -4428,7 +4653,7 @@
+@@ -4428,7 +4655,7 @@
                      destL = src2L + 1;
  
                      /* If overflow, shift right 4 bits */
@@ -330,7 +330,7 @@
                          destL >>= 4;
                          e1 ++;
                          if (e1 >= 128) {
-@@ -5439,7 +5664,7 @@
+@@ -5439,7 +5666,7 @@
      if (Q370) {
          uint32 t;
          if (clk_state && (cregs[0] & 0x20000000) == 0) {

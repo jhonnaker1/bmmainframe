@@ -13,6 +13,8 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
+
 #define MF_DEVICES 128
 #define MF_PATH    256
 
@@ -28,6 +30,9 @@ struct mf_device {
 	int eof;               /* a reader: empty is the end of its cards, not a fault */
 	int online;            /* it is there for the mainframe */
 	int missing;           /* a disk: its file isn't there */
+	int port;              /* a reader: the network port its cards come from, or 0 */
+	int port_local;        /* only from the computer it runs on */
+	int ebcdic;            /* cards from there are in EBCDIC */
 	int line;              /* a terminal's line (simh.h), or which typewriter it is */
 	const char *problem;   /* why it isn't online, or NULL */
 };
@@ -81,6 +86,16 @@ const char *mf_make_disk(int n, const struct disk_model *m, const char *volser,
    Decks wait for the one before. Returns 0, or -1 if there are too many or
    no reader. */
 int mf_submit(const char *path);
+/* A deck that isn't in a file, for device N, a reader, which takes it over: text,
+   or 80 bytes of EBCDIC to a card. Returns 0, or -1, and it is still the caller's. */
+struct card_chunk {
+	struct card_chunk *next;
+	unsigned n;
+	uint8_t data[16384 - 64];      /* fits the heap's 16 KB blocks */
+};
+enum { CARDS_FOUND_OUT, CARDS_TEXT, CARDS_EBCDIC };
+int mf_submit_cards(int n, struct card_chunk *first, int ebcdic);
+void mf_free_cards(struct card_chunk *first);
 int mf_decks_waiting(void);
 
 /* Tapes: puts the one in the file PATH on device N, a tape drive, or takes
@@ -97,13 +112,16 @@ int mf_empty_drive(void);
    it did that to since the last call, with the tape's file in PATH, or -1. */
 int mf_unloaded(char path[MF_PATH]);
 
-/* Jobs can give Hercules's console commands (its DIAGNOSE 8). The ones for
-   tapes are done:
+/* Jobs can give Hercules's console commands (its DIAGNOSE 8). These are done:
      devinit 480 NAME.aws [ro]     puts a tape on a drive
      devinit 480 *                 takes it off
-   for files in the system's folder, or this one. What came of a command since
-   the last call, for the user, or NULL. */
-void mf_set_tape_folder(const char *path);
+     devinit 00C NAME.jcl [ebcdic] puts a deck in a card reader
+     devinit 00E NAME.txt          a printer or punch goes on in that file
+     devlist [480 | TAPE | 3420]   lists the devices, in the log if the program
+                                   doesn't ask for the answer
+   for files in the system's folder, or for tapes and decks these. What came of a
+   command since the last call, for the user, or NULL. */
+void mf_set_card_folders(const char *tapes, const char *jobs);
 const char *mf_command_done(void);
 
 #ifdef __cplusplus

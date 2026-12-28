@@ -425,8 +425,9 @@ struct TcpConnection {
   bool ended;  // the far end closed it in good order
 };
 
-// The terminals' (4), and those of the mainframe's programs (32).
-const int kMaxTcpConnections = 36;
+// The terminals' (4), those of the mainframe's programs (32), and the card
+// readers' (4).
+const int kMaxTcpConnections = 40;
 TcpConnection s_tcp[kMaxTcpConnections];
 
 TcpConnection *TcpSlot(int connection) {
@@ -625,12 +626,13 @@ extern "C" int host_tcp_accept(void) {
 }
 
 //
-// Ports the mainframe's programs listen on (src/port/tcpip.c). CSocket's
+// Ports the mainframe's programs listen on (src/port/tcpip.c), and its card
+// readers (src/port/cardport.c). CSocket's
 // Accept() waits, so it is only called when a connection is there.
 //
 
 namespace {
-const int kMaxPorts = 24;
+const int kMaxPorts = 28;
 const unsigned kPortBacklog = 6;
 CSocket *s_ports[kMaxPorts];
 }  // namespace
