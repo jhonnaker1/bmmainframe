@@ -17,7 +17,8 @@ extern "C" {
 /* Whether programs may use it, and the ports that are BMMainframe's own (0:
    none). */
 void tcpip_allow(int on, int web_port, int terminal_port);
-/* Nor on these ports, of the card readers (cardport.c): N is 0 to 3. */
+/* Nor on these ports: N is 0 to 3 for the card readers (cardport.c), 4 for the
+   console (netconsole.c). */
 void tcpip_keep_port(int n, int port);
 /* Closes everything, for an IPL. */
 void tcpip_reset(void);

@@ -251,6 +251,16 @@ check_cfg cardport bmmainframe.cfg "^cardport=0" "Network: no jobs over it"
 BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=10000 run cardport 60 "" "100 quit\\n"
 check_nolog cardport "takes jobs on port" "and its port is closed the next time"
 
+# The console on the network, off at first: Network, thirteen down, and Yes (above No).
+check_nolog cardport "the console is on the network" "the console isn't on the network by itself"
+system console
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=11000 run console 60 "" "$(key $PAUSE 100)$(downs 7 110)$(key $ENTER 160)$(downs 13 170)$(key $ENTER 240)250 shot ask.ppm\\n$(key $UP 255)$(key $ENTER 265)275 shot menu.ppm\\n290 quit\\n"
+check_cfg console bmmainframe.cfg "^console=1" "Network: the console there too, once asked"
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=11000 run console 60 "" "100 quit\\n"
+check_log console "the console is on the network, port 3271" "and it is the next time"
+BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=11000 run console 60 "console_port=3270 tn3270=1 tn3270_port=3270" "100 quit\\n"
+check_nolog console "the console is on the network, port" "but not at another's port"
+
 echo "A job from the menu"
 # test.cnf's reader takes it; the test's program doesn't read it.
 system jobs
@@ -448,6 +458,11 @@ if "$HERE/build/tcpip_test" > "$OUT/tcpip.txt" 2>&1; then
 else
     fail tcpip "TCP/IP for programs, alone (see out/tcpip.txt)"
 fi
+if "$HERE/build/netconsole_test" > "$OUT/netconsole.txt" 2>&1; then
+    pass "the console on the network, everyone typing at once"
+else
+    fail netconsole "the console on the network (see out/netconsole.txt)"
+fi
 if "$HERE/build/scom_test" > "$OUT/scom.txt" 2>&1; then
     pass "a screen that ends anywhere is sent to a network terminal in whole orders"
 else
@@ -634,6 +649,11 @@ if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
     # The operator activates it before anyone connects; a session whose
     # connection is lost isn't given to the next one, and can be taken up again.
     BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 mvs mvslate "tn3270=1 tn3270_port=3277" "${boot}+5 type s net\\\\n\\n+5 wait TCAS IS INIT\\n+60 type v net,act,id=cuu403\\\\n\\n+300 ls SYSTEM-IS-UP\\n+2700 text\\n+1 quit\\n" &
+    # The console from the network, by real 3270 programs.
+    if command -v s3270 > /dev/null; then
+        BMMAINFRAME_SIM_NET=1 BMMAINFRAME_IP=127.0.0.1 BMMAINFRAME_PORT_OFFSET=10000 mvs mvscons "console=1" "0 waitfile console-done\\n+60 text\\n+1 quit\\n" &
+        python3 "$HERE/console_test.py" 13271 "$OUT/mvscons" > "$OUT/console-mvs.txt" 2>&1 &
+    fi
     (
         for i in $(seq 500); do
             grep -qs "SYSTEM-IS-UP" "$OUT/mvslate/log.txt" && break
@@ -657,6 +677,13 @@ if [ -n "${BMMAINFRAME_SYSTEM:-}" ]; then
         fail mvsnet "TSO over the network (see out/tn3270-mvs.txt)"
     fi
     wait
+    if ! command -v s3270 > /dev/null; then
+        echo "(Install x3270's s3270 to test the console on the network with it.)"
+    elif grep -q "^done, 0 wrong" "$OUT/console-mvs.txt"; then
+        pass "mvscons: MVS started and used from two network consoles ($(grep -c '^ok' "$OUT/console-mvs.txt") checks)"
+    else
+        fail mvscons "MVS from the network's consoles (see out/console-mvs.txt)"
+    fi
     check_log mvsjob "HASP395 BMMFTEST ENDED" "a job runs"
     if grep -rqs "HELLO FROM BMMAINFRAME" "$OUT/mvsjob/discard"; then
         pass "mvsjob: and prints"

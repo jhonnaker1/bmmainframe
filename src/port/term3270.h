@@ -56,6 +56,11 @@ struct term3270 {
 	uint8_t aid;
 	unsigned alarms;       /* times it was rung */
 	unsigned changes;      /* counts up whenever the screen does */
+	/* For a copy of the screen (netconsole.c): the number of the last write
+	   from the mainframe, and which one last wrote each place (the same
+	   character again, too), the cursor's and the whole screen. */
+	unsigned writes;
+	unsigned written[T3270_SIZE], cursor_written, erased;
 
 	/* Where to send to: FALSE if there is no room. */
 	int (*send)(void *arg, const uint8_t *data, unsigned n);
@@ -83,6 +88,11 @@ void t3270_type(struct term3270 *t, uint8_t c);
 void t3270_press(struct term3270 *t, enum t3270_key key);
 void t3270_send_aid(struct term3270 *t, uint8_t aid);
 uint8_t t3270_pf(int n);
+
+/* What was typed at a copy of the screen: C at POS (FALSE, and nothing is
+   changed, if POS is protected), and that the field with POS was typed in. */
+int t3270_put_typed(struct term3270 *t, int pos, uint8_t c);
+void t3270_touch(struct term3270 *t, int pos);
 
 /* How the character at POS is shown. */
 #define T3270_BRIGHT    0x01

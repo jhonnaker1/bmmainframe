@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 – 2026-12-30
+
+- The operator's console over the network: a TN3270 program such as `c3270` connected to
+  port 3271 shows the same console as the Raspberry Pi's screen, and commands can be given
+  on either. It has no password, so it is off until *Network*, *Console over the Network*
+  switches it on: see [the user guide](docs/USER_GUIDE.md#the-console-over-the-network)
+- The menu's yes or no questions are shown whole. Longer ones were cut off after 36
+  characters
+
+Tested on a Raspberry Pi 5 over Wi-Fi with TK5: commands given on the Pi and from another
+computer, four programs connected at once, one connecting again and again, and TK5's
+shutdown from the network. Not run on a Raspberry Pi 4 yet.
+
 ## 0.4.0 – 2026-12-27
 
 - Card readers that take jobs over the network, as Hercules has them (`sockdev` in the

@@ -33,6 +33,8 @@ not there.
   operator's console, with x3270's font, in a 3278's green, a 3279's colours,
   amber or white
 - **More terminals over the network**: x3270 and other TN3270 programs
+- **The operator's console over the network** as well as on the Pi's screen, if you switch
+  it on
 - **TCP/IP** for the mainframe's programs: TK5's web and FTP servers work
 - Jobs from the card or a USB stick go in the card reader (F12 is a PF key, so
   the menu is on **Pause**), from a browser or over the network; the printers' output
@@ -105,6 +107,7 @@ src/port/simh.c            What the simulator needs of SIMH: events, clock, file
 src/port/term3270.c        A 3270 terminal
 src/port/terminals.c       The terminals on the screen and on the network
 src/port/cardport.c        Card readers on the network
+src/port/netconsole.c      The operator's console on the network
 src/port/screen.c          The terminal's picture, and its status line
 src/port/input.c           The keyboard as a 3270's
 src/port/platform.c        The front end: the main loop, settings, web UI requests

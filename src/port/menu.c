@@ -23,6 +23,7 @@
 #include "../host.h"
 #include "bmmainframe.h"
 #include "mainframe.h"
+#include "netconsole.h"
 #include "newdisk.h"
 #include "osd.h"
 #include "profiles.h"
@@ -878,12 +879,12 @@ static void sync_clock(void)
 static void network_menu(void)
 {
 	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE,
-	       N_SYNC, N_TN3270, N_TN3270_PORT, N_TCPIP, N_CARDPORT, N_REBOOT };
+	       N_SYNC, N_TN3270, N_TN3270_PORT, N_TCPIP, N_CARDPORT, N_CONSOLE, N_REBOOT };
 	static const char *const devices[] = {"off", "ethernet", "wifi", NULL};
 	static const char *const device_names[] = {"Off", "Ethernet", "Wi-Fi", NULL};
 	int sel = 2;
 	for (;;) {
-		char status[64], tz[16], port[8], users[16];
+		char status[64], tz[16], port[8], users[16], console[24];
 		const char *net = host_option("network", "off");
 		const char *pin = host_option("webui_pin", "");
 		int device = strcmp(net, "ethernet") == 0 ? 1 : strcmp(net, "wifi") == 0 ? 2 : 0;
@@ -892,6 +893,10 @@ static void network_menu(void)
 
 		snprintf(port, sizeof port, "%d", host_option_int("tn3270_port", 3270));
 		snprintf(users, sizeof users, "%d connected", terminals_remote());
+		if (netconsole_connections() > 0)
+			snprintf(console, sizeof console, "%d connected", netconsole_connections());
+		else
+			snprintf(console, sizeof console, "%d", host_option_int("console_port", NETCONSOLE_PORT));
 		read_wifi_config();
 		host_network_status(status, sizeof(status));
 		if (minutes == 0)
@@ -915,6 +920,8 @@ static void network_menu(void)
 				{"3270 Port", port, OSD_ITEM_SUBMENU, N_TN3270_PORT},
 				{"TCP/IP for Programs", NULL, check(setting_on("tcpip", TRUE)), N_TCPIP},
 				{"Jobs over the Network", NULL, check(setting_on("cardport", TRUE)), N_CARDPORT},
+				{"Console over the Network", setting_on("console", FALSE) ? console : NULL,
+				 check(setting_on("console", FALSE)), N_CONSOLE},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Changes apply after a reboot.", NULL, OSD_ITEM_LABEL, -1},
 				{"Reboot Now", NULL, 0, N_REBOOT},
@@ -996,6 +1003,16 @@ static void network_menu(void)
 			break;
 		case N_CARDPORT:
 			save_setting("cardport", setting_on("cardport", TRUE) ? "0" : "1");
+			reboot_needed = TRUE;
+			break;
+		case N_CONSOLE:
+			if (!setting_on("console", FALSE)
+			    && !osd_confirm("Console over the Network",
+			                    "The operator's console has no password. Everyone on "
+			                    "your network could give commands there, and shut the "
+			                    "system down. Switch it on?"))
+				break;
+			save_setting("console", setting_on("console", FALSE) ? "0" : "1");
 			reboot_needed = TRUE;
 			break;
 		case N_TN3270_PORT: {

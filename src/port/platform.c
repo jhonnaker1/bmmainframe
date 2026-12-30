@@ -43,6 +43,7 @@
 #include "shutdown.h"
 #include "simh.h"
 #include "cardport.h"
+#include "netconsole.h"
 #include "tcpip.h"
 #include "terminals.h"
 #include "../update/update.h"
@@ -306,6 +307,18 @@ static double ipl_deadline;            /* the clock isn't waited for after this 
 
 static void publish_devices(void);
 
+/* The console on the network too, if that is switched on. */
+static void start_console(void)
+{
+	int port = bmmainframe_setting_on("console", FALSE) ? host_option_int("console_port", NETCONSOLE_PORT) : 0;
+	if (port != 0 && ((bmmainframe_setting_on("tn3270", TRUE) && port == host_option_int("tn3270_port", 3270))
+	                  || (bmmainframe_setting_on("webui", TRUE) && port == 80) || port < 0 || port > 65535)) {
+		printf("BMMainframe: console_port=%d is in use or not a port: the console isn't on the network\n", port);
+		port = 0;
+	}
+	netconsole_start(port);
+}
+
 /* Switches the mainframe on with the card's (or the profile's) system. */
 static int start_machine(void)
 {
@@ -344,6 +357,7 @@ static int start_machine(void)
 	tcpip_allow(bmmainframe_setting_on("tcpip", TRUE), bmmainframe_setting_on("webui", TRUE) ? 80 : 0,
 	            bmmainframe_setting_on("tn3270", TRUE) ? host_option_int("tn3270_port", 3270) : 0);
 	cardport_start(bmmainframe_setting_on("cardport", TRUE));
+	start_console();
 	publish_devices();
 	bmmainframe_screen_copy(TRUE);
 	if (bmmainframe_setting_on("autoipl", TRUE)) {
@@ -485,6 +499,9 @@ static void check_tapes(void)
 		publish_devices();
 	}
 	done = cardport_news();
+	if (done != NULL)
+		osd_notify(done);
+	done = netconsole_news();
 	if (done != NULL)
 		osd_notify(done);
 	while ((n = mf_unloaded(path)) >= 0) {
@@ -846,12 +863,14 @@ static enum mf_state run_mainframe(double seconds)
 	enum mf_state state;
 	for (;;) {
 		double now = host_time(), until = end;
-		int connected = terminals_remote() + tcpip_connections() + cardport_connections() > 0
+		int connected = terminals_remote() + tcpip_connections() + cardport_connections()
+			+ netconsole_connections() > 0
 			|| host_webui_busy();
 		if (until > now + NETWORK_SLICE)
 			until = now + NETWORK_SLICE;
 		state = mf_run(until);
 		terminals_network();
+		netconsole_network();
 		tcpip_network();
 		cardport_network();
 		host_run_tasks(connected ? 200 : 50);

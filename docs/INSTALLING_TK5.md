@@ -97,6 +97,9 @@ To run a job, put a `.jcl` file in the card's `jobs` folder, and choose **Pause*
 With the network on, up to four more people can use TK5 with a TN3270 program: see
 [Terminals over the network](USER_GUIDE.md#terminals-over-the-network).
 
+The operator's console can be used from another computer too, if you switch that on: see
+[The console over the network](USER_GUIDE.md#the-console-over-the-network).
+
 ### The web and FTP servers
 
 TK5 starts a web server and an FTP server by itself. From BMMainframe 0.3.0 on, with the

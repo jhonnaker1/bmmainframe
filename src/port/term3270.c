@@ -233,6 +233,10 @@ static void read_buffer(struct term3270 *t)
 
 static void clear_screen(struct term3270 *t)
 {
+	int pos;
+	t->erased = t->cursor_written = ++t->writes;
+	for (pos = 0; pos < T3270_SIZE; pos++)
+		t->written[pos] = t->writes;
 	memset(t->text, 0, sizeof t->text);
 	memset(t->is_field, 0, sizeof t->is_field);
 	t->cursor = 0;
@@ -249,6 +253,7 @@ static void put(struct term3270 *t, uint8_t c)
 {
 	t->is_field[t->address] = FALSE;
 	t->text[t->address] = c;
+	t->written[t->address] = t->writes;
 	t->address = next(t->address);
 }
 
@@ -256,6 +261,7 @@ static void start_field(struct term3270 *t, uint8_t attribute)
 {
 	t->is_field[t->address] = TRUE;
 	t->text[t->address] = attribute & 0x3f;
+	t->written[t->address] = t->writes;
 	t->address = next(t->address);
 }
 
@@ -263,8 +269,10 @@ static void erase_unprotected(struct term3270 *t, int from, int to)
 {
 	int pos = from;
 	do {
-		if (!protected_at(t, pos))
+		if (!protected_at(t, pos)) {
 			t->text[pos] = 0;
+			t->written[pos] = t->writes;
+		}
 		pos = next(pos);
 	} while (pos != to);
 }
@@ -334,6 +342,7 @@ static void write_data(struct term3270 *t, const uint8_t *p, unsigned n)
 			break;
 		case 0x13:                      /* IC: insert cursor */
 			t->cursor = t->address;
+			t->cursor_written = t->writes;
 			break;
 		case 0x05: {                    /* PT: program tab */
 			int to = t->is_field[t->address] && !(t->text[t->address] & ATTR_PROTECTED)
@@ -346,8 +355,10 @@ static void write_data(struct term3270 *t, const uint8_t *p, unsigned n)
 				to = pos < T3270_SIZE ? next(pos) : 0;
 				/* After text it also blanks the rest of the field. */
 				if (tabbed)
-					for (pos = t->address; pos < T3270_SIZE && !t->is_field[pos]; pos++)
+					for (pos = t->address; pos < T3270_SIZE && !t->is_field[pos]; pos++) {
 						t->text[pos] = 0;
+						t->written[pos] = t->writes;
+					}
 			}
 			t->address = to;
 			break;
@@ -408,10 +419,12 @@ static void erase_all_unprotected(struct term3270 *t)
 				t->text[pos] &= (uint8_t) ~ATTR_MODIFIED;
 		} else if (!protected_at(t, pos)) {
 			t->text[pos] = 0;
+			t->written[pos] = t->writes;
 		}
 	}
 	pos = next_unprotected(t, 0);
 	t->cursor = pos < 0 ? 0 : pos;
+	t->cursor_written = t->writes;
 	unlock(t);
 }
 
@@ -460,6 +473,7 @@ static void do_command(struct term3270 *t, const uint8_t *p, unsigned n, int dep
 	if (n == 0)
 		return;
 	t->changes++;
+	t->writes++;
 	switch (*p) {
 	case 0xf5: case 0x05:           /* erase/write */
 	case 0x7e: case 0x0d:           /* and the other size: this has one */
@@ -585,8 +599,10 @@ void t3270_receive(struct term3270 *t, uint8_t b)
 void t3270_init(struct term3270 *t, int (*send)(void *arg, const uint8_t *data, unsigned n),
                 void *arg)
 {
-	unsigned changes = t->changes;
+	unsigned changes = t->changes, writes = t->writes;
 	memset(t, 0, sizeof *t);
+	t->writes = writes;
+	clear_screen(t);
 	t->send = send;
 	t->arg = arg;
 	t->aid = T3270_NO_AID;
@@ -670,6 +686,24 @@ void t3270_type(struct term3270 *t, uint8_t c)
 		} else {
 			t->cursor = next(t->cursor);
 		}
+	}
+}
+
+int t3270_put_typed(struct term3270 *t, int pos, uint8_t c)
+{
+	if (protected_at(t, pos))
+		return FALSE;
+	t->text[pos] = c;
+	set_modified(t, pos);
+	t->changes++;
+	return TRUE;
+}
+
+void t3270_touch(struct term3270 *t, int pos)
+{
+	if (!protected_at(t, pos)) {
+		set_modified(t, pos);
+		t->changes++;
 	}
 }
 

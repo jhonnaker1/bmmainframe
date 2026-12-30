@@ -333,6 +333,27 @@ To leave more terminals to the network, set `screen_terminals=2` in `cmdline.txt
 then only the first two are on the screen. To have none on the network, switch *3270
 Terminals* off, or leave networking off: the terminals on the screen don't need it.
 
+## The console over the network
+
+The operator's console, the first terminal on the Pi's screen, can be used from another
+computer at the same time: *Network*, *Console over the Network*, then *Reboot Now*. Connect
+a TN3270 program to port 3271 instead of 3270:
+
+    c3270 192.168.1.50:3271
+
+Both show the same screen, and commands can be given on either, from the first question
+at IPL to shutting down. What you type in one is seen in the other once you press Enter;
+what is typed on the Pi is seen at once. It is one console with one line to type in, so
+take turns: Enter on one clears what is half typed on the others. A message that comes
+doesn't. Up to four programs can be connected; closing one changes nothing for the
+mainframe.
+
+**The console has no password: everyone on your network can give commands there, and shut
+the system down.** It is off until you switch it on. Use it only on a network you trust.
+
+It needs a terminal on the Pi's screen (not `screen_terminals=0`). `console_port` in
+`cmdline.txt` changes its port.
+
 ## TCP/IP for the mainframe's programs
 
 MVS 3.8j has no TCP/IP of its own. Hercules has an instruction by which programs use
@@ -341,7 +362,8 @@ for it work at the Pi's address: TK5's web and FTP servers, for example (see
 [INSTALLING_TK5.md](INSTALLING_TK5.md#the-web-and-ftp-servers)). They can listen for
 connections and make their own, up to 32 at a time.
 
-- Port 80 is the web UI's, and 3270 the terminals': a program can't have those
+- Port 80 is the web UI's, 3270 the terminals', and 3271 the console's if that is on: a
+  program can't have those
 - TCP only, not UDP, and a program can't connect to the Pi's own address
 - A program that starts before the network is up is reachable once it is
 - An IPL closes all connections
@@ -367,6 +389,8 @@ edited from the web UI.
 | `tn3270_port`       | 1 to 65535                   | `3270`   | Their port |
 | `tcpip`             | `0`, `1`                     | `1`      | TCP/IP for the mainframe's programs (Network, TCP/IP for Programs) |
 | `cardport`          | `0`, `1`                     | `1`      | Card readers on the network (Network, Jobs over the Network) |
+| `console`           | `0`, `1`                     | `0`      | The operator's console on the network too, without a password (Network, Console over the Network) |
+| `console_port`      | 1 to 65535                   | `3271`   | Its port |
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
 | `disk_activity`     | `0`, `1`                     | `1`      | The disk light (Video, Show Disk Activity) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |

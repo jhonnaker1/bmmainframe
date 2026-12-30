@@ -82,7 +82,7 @@ static struct sock {
 } socks[SOCKETS];
 
 static int errors[SOCKETS], last_error;
-static int allowed, own_ports[6];
+static int allowed, own_ports[7];
 
 /* Between the two halves of a call. */
 #define CALLS 32
